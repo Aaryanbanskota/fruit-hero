@@ -344,9 +344,9 @@ function enterIsland(role) {
       document.getElementById('hud-energy-label').textContent = `Energy ${Math.round(energy)}/${maxEnergy}`;
       hudLevelVal.textContent = String(level);
       hudXpFill.style.width = `${Math.max(0, Math.min(100, (xp / xpToNext) * 100))}%`;
-      document.getElementById('hud-xp-text').textContent = `${xp} / ${xpToNext}`;
-      document.getElementById('hud-coins-val').textContent = String(coins);
-      document.getElementById('hud-frag-val').textContent = String(fragments || 0);
+      document.getElementById('hud-xp-text').textContent = `${xp.toLocaleString()} / ${xpToNext.toLocaleString()}`;
+      document.getElementById('hud-coins-val').textContent = coins.toLocaleString();
+      document.getElementById('hud-frag-val').textContent = (fragments || 0).toLocaleString();
     },
   });
 }
@@ -649,10 +649,117 @@ document.getElementById('btn-chat-close').addEventListener('click', () => {
   hudChatPanel.classList.add('hidden');
 });
 
+const ADMIN_STORAGE_KEY = 'fruit_hero_admin_power_v1';
+
+function parseAdminAmount(raw) {
+  const cleaned = (raw || '').trim().toLowerCase().replace(/,/g, '');
+  const match = cleaned.match(/^(\d+(?:\.\d+)?)\s*(k|thousand|m|million|b|billion)?$/);
+  if (!match) return null;
+  const num = parseFloat(match[1]);
+  const unit = match[2] || '';
+  const multipliers = {
+    '': 1,
+    k: 1e3,
+    thousand: 1e3,
+    m: 1e6,
+    million: 1e6,
+    b: 1e9,
+    billion: 1e9,
+  };
+  return Math.floor(num * (multipliers[unit] || 1));
+}
+
+function handleAdminCommand(text) {
+  if (localStorage.getItem(ADMIN_STORAGE_KEY) !== 'true') {
+    appendChatMessage('system', 'Admin Power is OFF. Enable it at /ac first.');
+    return;
+  }
+
+  const parts = text.slice(1).trim().split(/\s+/);
+  const cmd = (parts[0] || '').toLowerCase();
+  const argStr = parts.slice(1).join(' ');
+
+  if (cmd === 'level' || cmd === 'lv') {
+    const val = parseAdminAmount(argStr);
+    if (val === null || val < 0) {
+      appendChatMessage('system', 'Usage: /level <number> (e.g. /level 3000)');
+      return;
+    }
+    const prevLevel = state.progression.level;
+    state.progression.level = val;
+    state.progression.xp = 0;
+    if (val > prevLevel) {
+      state.progression.statPoints += (val - prevLevel) * 3;
+    }
+    if (state.islandWorld) state.islandWorld.syncDerivedCaps();
+    appendChatMessage('system', `[ADMIN] Level set to ${val.toLocaleString()}!`);
+    return;
+  }
+
+  if (cmd === 'money' || cmd === 'coins' || cmd === 'beli') {
+    const val = parseAdminAmount(argStr);
+    if (val === null || val < 0) {
+      appendChatMessage('system', 'Usage: /money <amount> (e.g. /money 48 million, /money 48M, /money 48000)');
+      return;
+    }
+    state.progression.coins += val;
+    if (state.islandWorld) state.islandWorld._emitStats();
+    appendChatMessage('system', `[ADMIN] Added $${val.toLocaleString()} Coins!`);
+    return;
+  }
+
+  if (cmd === 'frag' || cmd === 'f') {
+    const val = parseAdminAmount(argStr);
+    if (val === null || val < 0) {
+      appendChatMessage('system', 'Usage: /frag <amount>');
+      return;
+    }
+    state.progression.fragments += val;
+    if (state.islandWorld) state.islandWorld._emitStats();
+    appendChatMessage('system', `[ADMIN] Added F ${val.toLocaleString()}!`);
+    return;
+  }
+
+  if (cmd === 'points' || cmd === 'statpoints') {
+    const val = parseAdminAmount(argStr);
+    if (val === null || val < 0) {
+      appendChatMessage('system', 'Usage: /points <number>');
+      return;
+    }
+    state.progression.statPoints += val;
+    if (state.islandWorld) state.islandWorld._emitStats();
+    appendChatMessage('system', `[ADMIN] Added ${val.toLocaleString()} Stat Points!`);
+    return;
+  }
+
+  if (cmd === 'heal') {
+    if (state.islandWorld) {
+      const derived = state.progression.getDerived();
+      state.islandWorld.health = derived.maxHealth;
+      state.islandWorld.energy = derived.maxEnergy;
+      state.islandWorld._emitStats();
+    }
+    appendChatMessage('system', '[ADMIN] Health & Energy restored!');
+    return;
+  }
+
+  if (cmd === 'help') {
+    appendChatMessage('system', '[ADMIN] Commands: /level <n>, /money <amount>, /frag <amount>, /points <n>, /heal');
+    return;
+  }
+
+  appendChatMessage('system', `Unknown command "/${cmd}". Type /help for admin commands.`);
+}
+
 chatForm.addEventListener('submit', (e) => {
   e.preventDefault();
   const text = chatInput.value.trim();
   if (!text) return;
+  if (text.startsWith('/')) {
+    handleAdminCommand(text);
+    chatInput.value = '';
+    return;
+  }
   const sender = `${state.avatar.name} (${state.role})`;
   appendChatMessage('player', text, sender);
   if (state.serverChannel) {
