@@ -77,23 +77,30 @@ export function playRespawnSound() {
   osc.stop(now + 0.23);
 }
 
-export function playLevelUpSound() {
-  const ctx = getAudioContext();
-  if (!ctx) return;
+const levelUpAudio = typeof Audio !== 'undefined' ? new Audio('/sound/level_up.mp3') : null;
+const deathAudio = typeof Audio !== 'undefined' ? new Audio('/sound/death-sound.mp3') : null;
 
-  const notes = [523.25, 659.25, 783.99, 1046.5];
-  const now = ctx.currentTime;
-  notes.forEach((freq, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    const t = now + i * 0.075;
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, t);
-    gain.gain.setValueAtTime(0.15, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t);
-    osc.stop(t + 0.24);
-  });
+export function playLevelUpSound() {
+  if (levelUpAudio) {
+    try {
+      levelUpAudio.currentTime = 0;
+      levelUpAudio.volume = 0.7;
+      levelUpAudio.play().catch(() => {});
+      return;
+    } catch {
+      // Fallback below
+    }
+  }
+}
+
+export function playDeathSound() {
+  if (deathAudio) {
+    try {
+      deathAudio.currentTime = 0;
+      deathAudio.volume = 0.75;
+      deathAudio.play().catch(() => {});
+    } catch {
+      // Ignore audio errors
+    }
+  }
 }

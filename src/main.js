@@ -257,6 +257,40 @@ function openQuestModal() {
   openModal(document.getElementById('modal-quest'));
 }
 
+let toastAlternateIdx = 0;
+
+function spawnRewardToast(lines) {
+  const feed = document.getElementById('reward-feed');
+  if (!feed) return;
+  const dirClass = toastAlternateIdx % 2 === 0 ? 'dir-right' : 'dir-left';
+  toastAlternateIdx += 1;
+
+  const box = document.createElement('div');
+  box.className = `reward-toast ${dirClass}`;
+  lines.forEach(({ cls, text }) => {
+    const line = document.createElement('div');
+    line.className = cls;
+    line.textContent = text;
+    box.appendChild(line);
+  });
+
+  feed.appendChild(box);
+  setTimeout(() => {
+    if (box.parentNode === feed) feed.removeChild(box);
+  }, 1900);
+}
+
+function showLevelUpSequence(startLevel, count, prefix = 'LEVEL UP!') {
+  const steps = Math.min(20, Math.max(1, count));
+  const start = Math.max(1, startLevel - steps + 1);
+  for (let i = 0; i < steps; i++) {
+    const lv = start + i;
+    setTimeout(() => {
+      spawnRewardToast([{ cls: 'rt-level', text: `${prefix} (${lv.toLocaleString()})` }]);
+    }, i * 160);
+  }
+}
+
 function showLevelUpBanner(newLevel) {
   const banner = document.getElementById('hud-levelup-banner');
   document.getElementById('levelup-sub').textContent = `Level ${newLevel.toLocaleString()}`;
@@ -333,6 +367,21 @@ function enterIsland(role) {
     onEnemyDefeat: (enemyType, enemyName) => {
       const res = state.progression.recordEnemyDefeat(enemyType);
       appendChatMessage('system', `Defeated ${enemyName}!`);
+      const toastLines = [];
+      if (res && res.earnedCoins > 0) {
+        toastLines.push({ cls: 'rt-money', text: `Earned $${res.earnedCoins.toLocaleString()}` });
+      }
+      if (res && res.masteryGained > 0) {
+        toastLines.push({
+          cls: 'rt-mastery',
+          text: `<Combat> MASTERY LEVEL UP! (${state.progression.combatMastery})`,
+        });
+      }
+      if (res && res.earnedXp > 0) {
+        toastLines.push({ cls: 'rt-exp', text: `Earned ${res.earnedXp.toLocaleString()} Exp.` });
+      }
+      if (toastLines.length) spawnRewardToast(toastLines);
+
       if (res && res.completed) {
         appendChatMessage(
           'system',
@@ -344,6 +393,7 @@ function enterIsland(role) {
           'system',
           `LEVEL UP! You are now Level ${state.progression.level} (+${res.levelsGained * 3} Stat Points)!`
         );
+        showLevelUpSequence(state.progression.level, res.levelsGained, 'LEVEL UP!');
         if (state.islandWorld) state.islandWorld.triggerLevelUpEffect(state.progression.level);
       }
       updateQuestBoxUI();
@@ -352,7 +402,7 @@ function enterIsland(role) {
     onChestCollect: (coins) => {
       appendChatMessage('system', `Opened Treasure Chest! +$${coins} Coins!`);
     },
-    onStatsChange: ({ health, maxHealth, energy, maxEnergy, level, xp, xpToNext, coins, fragments }) => {
+    onStatsChange: ({ health, maxHealth, energy, maxEnergy, level, xp, xpToNext, coins, fragments, combatMastery }) => {
       hudHealthFill.style.width = `${Math.max(0, Math.min(100, (health / maxHealth) * 100))}%`;
       hudEnergyFill.style.width = `${Math.max(0, Math.min(100, (energy / maxEnergy) * 100))}%`;
       document.getElementById('hud-health-label').textContent = `Health ${Math.round(health)}/${maxHealth}`;
@@ -362,6 +412,8 @@ function enterIsland(role) {
       document.getElementById('hud-xp-text').textContent = `${xp.toLocaleString()} / ${xpToNext.toLocaleString()}`;
       document.getElementById('hud-coins-val').textContent = coins.toLocaleString();
       document.getElementById('hud-frag-val').textContent = (fragments || 0).toLocaleString();
+      const xRow = document.getElementById('skill-row-x');
+      if (xRow) xRow.classList.toggle('locked', (combatMastery || 1) < 20);
     },
   });
 }
@@ -705,6 +757,7 @@ function handleAdminCommand(text) {
     state.progression.xp = 0;
     if (val > prevLevel) {
       state.progression.statPoints += (val - prevLevel) * 3;
+      showLevelUpSequence(val, val - prevLevel, 'LEVEL UP!');
     }
     if (state.islandWorld) {
       state.islandWorld.syncDerivedCaps();
@@ -838,6 +891,7 @@ let combatSelected = false;
 function toggleCombat(forceValue) {
   combatSelected = typeof forceValue === 'boolean' ? forceValue : !combatSelected;
   btnSlotCombat.classList.toggle('active', combatSelected);
+  document.getElementById('combat-skills-panel').classList.toggle('hidden', !combatSelected);
   if (state.islandWorld) {
     state.islandWorld.setCombatSelected(combatSelected);
   }

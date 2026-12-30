@@ -94,6 +94,8 @@ export class PlayerProgression {
     this.coins = 0;
     this.fragments = 0;
     this.statPoints = 0;
+    this.combatMastery = 1;
+    this.combatMasteryXp = 0;
     this.stats = {
       melee: 1,
       defense: 1,
@@ -110,6 +112,21 @@ export class PlayerProgression {
 
   getXpToNext() {
     return getXpToNextLevel(this.level);
+  }
+
+  getCombatMasteryToNext() {
+    return 40 + (this.combatMastery - 1) * 25;
+  }
+
+  grantCombatMasteryXp(amount) {
+    this.combatMasteryXp += amount;
+    let gained = 0;
+    while (this.combatMasteryXp >= this.getCombatMasteryToNext()) {
+      this.combatMasteryXp -= this.getCombatMasteryToNext();
+      this.combatMastery += 1;
+      gained += 1;
+    }
+    return gained;
   }
 
   allocateStat(statKey) {
@@ -145,26 +162,38 @@ export class PlayerProgression {
   recordEnemyDefeat(enemyType) {
     const arch = ENEMY_ARCHETYPES[enemyType];
     let levelsGained = 0;
+    let masteryGained = 0;
+    let earnedXp = 0;
+    let earnedCoins = 0;
+
     if (arch) {
+      earnedXp += arch.killXp;
+      earnedCoins += arch.killCoins;
       levelsGained += this.grantRewards(arch.killXp, arch.killCoins);
+      masteryGained += this.grantCombatMasteryXp(Math.max(20, Math.floor(arch.killXp * 0.7)));
     }
 
     if (!this.activeQuest || this.activeQuest.targetType !== enemyType) {
-      return { completed: false, levelsGained };
+      return { completed: false, levelsGained, masteryGained, earnedXp, earnedCoins };
     }
 
     this.activeQuest.progress += 1;
     if (this.activeQuest.progress < this.activeQuest.requiredCount) {
-      return { completed: false, quest: this.activeQuest, levelsGained };
+      return { completed: false, quest: this.activeQuest, levelsGained, masteryGained, earnedXp, earnedCoins };
     }
 
     const finished = { ...this.activeQuest };
     this.activeQuest = null;
+    earnedXp += finished.rewardXp;
+    earnedCoins += finished.rewardCoins;
     levelsGained += this.grantRewards(finished.rewardXp, finished.rewardCoins);
     return {
       completed: true,
       quest: finished,
       levelsGained,
+      masteryGained,
+      earnedXp,
+      earnedCoins,
     };
   }
 

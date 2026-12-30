@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { loadCharacterModel } from './avatarPreview.js';
 import { preloadPirateAssets, instantiateProp } from './pirateAssets.js';
 import { ENEMY_ARCHETYPES } from './rpgSystem.js';
-import { playClickSound, playCollectSound, playLevelUpSound, playRespawnSound } from './sound.js';
+import { playClickSound, playCollectSound, playDeathSound, playLevelUpSound, playRespawnSound } from './sound.js';
 
 const ISLAND_RADIUS = 200;
 export const SPAWN_POINT = { x: 0, y: 0, z: 6 };
@@ -50,6 +50,10 @@ export class IslandWorld {
     this.combatSelected = false;
     this.attackCooldown = 0;
     this.attackSwingTimer = 0;
+    this.zCooldown = 0;
+    this.xCooldown = 0;
+    this.smashRing = null;
+    this.smashAnimTimer = 0;
     this.playerHitTimer = 0;
     this.punchHand = 0;
 
@@ -134,7 +138,16 @@ export class IslandWorld {
     this.levelUpRing.rotation.x = -Math.PI / 2;
     this.levelUpRing.position.y = 0.15;
     this.levelUpRing.visible = false;
-    this.playerGroup.add(this.levelUpRing);
+    this.playerGroup.add(this.playerGroup ? this.levelUpRing : this.levelUpRing);
+
+    this.smashRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.2, 2.0, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide, transparent: true, opacity: 0 })
+    );
+    this.smashRing.rotation.x = -Math.PI / 2;
+    this.smashRing.position.y = 0.18;
+    this.smashRing.visible = false;
+    this.playerGroup.add(this.smashRing);
 
     this.scene.add(this.playerGroup);
     this.playerGroup.position.set(SPAWN_POINT.x, 0.5, SPAWN_POINT.z);
@@ -586,25 +599,13 @@ export class IslandWorld {
     this.onLevelUp(newLevel);
   }
 
-  performAttack() {
-    if (!this.isReady || this.isDead || !this.combatSelected || this.attackCooldown > 0) return;
-    this.attackCooldown = 0.34;
-    this.attackSwingTimer = 0.24;
-    this.punchHand = 1 - this.punchHand;
-    playClickSound();
-
-    const hitX = this.playerGroup.position.x - Math.sin(this.playerYaw) * 1.1;
-    const hitZ = this.playerGroup.position.z - Math.cos(this.playerYaw) * 1.1;
-    const playerHitRadius = 2.2;
-    const enemyHitRadius = 0.85;
-    const dmg = this.progression.getDerived().attackDamage;
-
+  _damageEnemiesInRadius(cx, cz, radius, dmg) {
     for (const enemy of this.enemies) {
       if (!enemy.alive) continue;
-      const dx = enemy.group.position.x - hitX;
-      const dz = enemy.group.position.z - hitZ;
+      const dx = enemy.group.position.x - cx;
+      const dz = enemy.group.position.z - cz;
       const dy = Math.abs(enemy.group.position.y - this.playerGroup.position.y);
-      if (Math.hypot(dx, dz) <= playerHitRadius + enemyHitRadius && dy < 2.2) {
+      if (Math.hypot(dx, dz) <= radius && dy < 2.6) {
         enemy.hp = Math.max(0, enemy.hp - dmg);
         enemy.hitTimer = 0.22;
         const ratio = enemy.hp / enemy.maxHp;
@@ -621,11 +622,56 @@ export class IslandWorld {
     }
   }
 
+  performAttack() {
+    if (!this.isReady || this.isDead || !this.combatSelected || this.attackCooldown > 0) return;
+    this.attackCooldown = 0.34;
+    this.attackSwingTimer = 0.24;
+    this.punchHand = 1 - this.punchHand;
+    playClickSound();
+
+    const hitX = this.playerGroup.position.x - Math.sin(this.playerYaw) * 1.1;
+    const hitZ = this.playerGroup.position.z - Math.cos(this.playerYaw) * 1.1;
+    const dmg = this.progression.getDerived().attackDamage;
+    this._damageEnemiesInRadius(hitX, hitZ, 3.05, dmg);
+  }
+
+  performSkillZ() {
+    if (!this.isReady || this.isDead || !this.combatSelected || this.zCooldown > 0) return;
+    if (this.progression.combatMastery < 1 || this.energy < 15) return;
+    this.zCooldown = 2.5;
+    this.energy -= 15;
+    this.attackSwingTimer = 0.28;
+    playClickSound();
+
+    // Quick Tackle forward dash
+    this.playerGroup.position.x -= Math.sin(this.playerYaw) * 4.2;
+    this.playerGroup.position.z -= Math.cos(this.playerYaw) * 4.2;
+    const dmg = Math.round(this.progression.getDerived().attackDamage * 1.6);
+    this._damageEnemiesInRadius(this.playerGroup.position.x, this.playerGroup.position.z, 3.4, dmg);
+  }
+
+  performSkillX() {
+    if (!this.isReady || this.isDead || !this.combatSelected || this.xCooldown > 0) return;
+    if (this.progression.combatMastery < 20 || this.energy < 25) return;
+    this.xCooldown = 4.5;
+    this.energy -= 25;
+    this.smashAnimTimer = 0.5;
+    if (this.smashRing) {
+      this.smashRing.visible = true;
+      this.smashRing.scale.setScalar(1);
+    }
+    playClickSound();
+
+    const dmg = Math.round(this.progression.getDerived().attackDamage * 2.4);
+    this._damageEnemiesInRadius(this.playerGroup.position.x, this.playerGroup.position.z, 5.2, dmg);
+  }
+
   respawn() {
     if (this.isDead) return;
     this.isDead = true;
     this.deathTimer = 0.55;
     this.health = 0;
+    playDeathSound();
     this._emitStats();
   }
 
@@ -650,6 +696,7 @@ export class IslandWorld {
       coins: this.progression.coins,
       fragments: this.progression.fragments,
       statPoints: this.progression.statPoints,
+      combatMastery: this.progression.combatMastery,
     });
   }
 
@@ -685,6 +732,8 @@ export class IslandWorld {
         if (e.code === 'Space') this._triggerJump();
         if (e.code === 'KeyQ') this._triggerQSprint();
         if (e.code === 'KeyF') this.performAttack();
+        if (e.code === 'KeyZ') this.performSkillZ();
+        if (e.code === 'KeyX') this.performSkillX();
       }
       this.keys.add(e.code);
     };
@@ -820,7 +869,17 @@ export class IslandWorld {
 
     if (this.attackCooldown > 0) this.attackCooldown -= delta;
     if (this.attackSwingTimer > 0) this.attackSwingTimer -= delta;
+    if (this.zCooldown > 0) this.zCooldown -= delta;
+    if (this.xCooldown > 0) this.xCooldown -= delta;
     if (this.playerHitTimer > 0) this.playerHitTimer -= delta;
+
+    if (this.smashAnimTimer > 0 && this.smashRing) {
+      this.smashAnimTimer -= delta;
+      const sp = 1 - this.smashAnimTimer / 0.5;
+      this.smashRing.scale.setScalar(1 + sp * 3.5);
+      this.smashRing.material.opacity = Math.max(0, 1 - sp);
+      if (this.smashAnimTimer <= 0) this.smashRing.visible = false;
+    }
 
     // Level-up 3D ring animation
     if (this.levelUpAnimTimer > 0 && this.levelUpRing) {

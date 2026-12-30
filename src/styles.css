@@ -1342,6 +1342,122 @@ body {
   100% { opacity: 0; transform: translate(-50%, -70%) scale(0.95); }
 }
 
+/* =========================================================
+   COMBAT SKILLS PANEL (Image 2)
+   ========================================================= */
+.combat-skills-panel {
+  position: fixed;
+  right: 18px;
+  bottom: 70px;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  z-index: 26;
+  pointer-events: none;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(12, 14, 18, 0.88);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  padding: 8px 12px;
+  color: #ffffff;
+}
+
+.skill-row.locked {
+  opacity: 0.45;
+}
+
+.skill-key {
+  font-size: 22px;
+  font-weight: 900;
+  min-width: 28px;
+  text-align: center;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.skill-name {
+  font-size: 16px;
+  font-weight: 900;
+  line-height: 1.15;
+}
+
+.skill-mastery {
+  font-size: 11px;
+  font-weight: 700;
+  color: #d1d5db;
+}
+
+/* =========================================================
+   ALTERNATING RIGHT / LEFT REWARD & MASTERY FEED (Image 1)
+   ========================================================= */
+.reward-feed {
+  position: fixed;
+  top: 26%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  z-index: 46;
+  pointer-events: none;
+}
+
+.reward-toast {
+  text-align: center;
+  font-weight: 900;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+}
+
+.reward-toast.dir-right {
+  animation: toastSlideRight 1.85s ease forwards;
+}
+
+.reward-toast.dir-left {
+  animation: toastSlideLeft 1.85s ease forwards;
+}
+
+.rt-money {
+  font-size: 18px;
+  color: #4ade80;
+}
+
+.rt-mastery {
+  font-size: 22px;
+  color: #86efac;
+}
+
+.rt-level {
+  font-size: 24px;
+  color: #facc15;
+}
+
+.rt-exp {
+  font-size: 18px;
+  color: #fde047;
+}
+
+@keyframes toastSlideRight {
+  0% { opacity: 0; transform: translateX(-18px) scale(0.85); }
+  15% { opacity: 1; transform: translateX(0) scale(1); }
+  65% { opacity: 1; transform: translateX(24px); }
+  100% { opacity: 0; transform: translateX(90px); }
+}
+
+@keyframes toastSlideLeft {
+  0% { opacity: 0; transform: translateX(18px) scale(0.85); }
+  15% { opacity: 1; transform: translateX(0) scale(1); }
+  65% { opacity: 1; transform: translateX(-24px); }
+  100% { opacity: 0; transform: translateX(-90px); }
+}
+
 .fruit-counter {
   background: rgba(0, 0, 0, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.16);
