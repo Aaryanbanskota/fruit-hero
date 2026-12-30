@@ -112,6 +112,18 @@
     <script>
       const HARDCODED_LOGS = [
         {
+          timestamp: '2026-12-30 22:08 +05:45',
+          tag: 'Combat / Perf',
+          title: 'Phase 7: Two-Layer Island, Distance Culling, Combat Hotbar (1) & Hitbox Combat',
+          items: [
+            'Rebuilt island with two elevation layers (Layer 1 village/harbor + sloped ramp + Layer 2 Pirate Stronghold plateau) and a dedicated enemy spawn zone.',
+            'Optimized performance: trimmed GLB preloads, disabled expensive real-time shadow maps in favor of contact shadow discs, and added distance-based render culling (48m).',
+            'Added [1] Combat hotbar box: press 1 or click Combat to equip fist combat, then left-click or press F to punch when overlapping enemy hitboxes.',
+            'Added enemy aggro/chase and attack hitboxes (enemies move toward player in 6.5m range, attack inside 2.2m hitbox, reduce player Health, and player respawns at Spawn Point at 0 HP without losing progress).',
+            'Scaled player attack damage dynamically with player Level (+3 DMG per level).'
+          ]
+        },
+        {
           timestamp: '2026-12-30 22:00 +05:45',
           tag: 'Pirate RPG',
           title: 'Phase 6: Pirate-Era Island Assets, Quests, Level 0 Progression & Dynamic Stats',

@@ -77,17 +77,18 @@ export function getXpToNextLevel(level) {
 /**
  * Dynamically computes all combat and survival attributes from allocated stats.
  */
-export function computeDerivedStats(stats) {
+export function computeDerivedStats(stats, level = 0) {
   const baseHealth = 100;
   const baseEnergy = 100;
   const baseDefense = 5;
+  const levelBonus = level * 3;
 
   const maxHealth = baseHealth + stats.melee * 12 + stats.defense * 18;
   const maxEnergy = baseEnergy + stats.melee * 5 + stats.defense * 8 + stats.fruit * 4;
   const defense = baseDefense + stats.melee * 2 + stats.defense * 4;
-  const meleeDamage = 15 + stats.melee * 4;
-  const swordDamage = 18 + stats.sword * 5;
-  const fruitDamage = 20 + stats.fruit * 6;
+  const meleeDamage = 15 + stats.melee * 4 + levelBonus;
+  const swordDamage = 18 + stats.sword * 5 + levelBonus;
+  const fruitDamage = 20 + stats.fruit * 6 + levelBonus;
 
   return {
     maxHealth,
@@ -116,7 +117,7 @@ export class PlayerProgression {
   }
 
   getDerived() {
-    return computeDerivedStats(this.stats);
+    return computeDerivedStats(this.stats, this.level);
   }
 
   getXpToNext() {

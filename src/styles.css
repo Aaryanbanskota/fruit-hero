@@ -873,6 +873,57 @@ body {
   pointer-events: none;
 }
 
+.hud-hotbar {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 25;
+}
+
+.hotbar-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 74px;
+  height: 74px;
+  background: rgba(20, 22, 28, 0.85);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  color: #ffffff;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 0.14s ease, transform 0.12s ease, background 0.14s ease;
+}
+
+.hotbar-slot:hover {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.hotbar-slot.active {
+  border-color: #facc15;
+  background: rgba(250, 204, 21, 0.18);
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.4);
+  transform: translateY(-3px);
+}
+
+.hotbar-key {
+  position: absolute;
+  top: 5px;
+  left: 7px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #d4d4d4;
+}
+
+.hotbar-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
 .fruit-counter {
   background: rgba(0, 0, 0, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.16);

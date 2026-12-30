@@ -677,6 +677,19 @@ document.getElementById('btn-open-stats').addEventListener('click', () => {
   openModal(document.getElementById('modal-stats'));
 });
 
+const btnSlotCombat = document.getElementById('btn-slot-combat');
+let combatSelected = false;
+
+function toggleCombat(forceValue) {
+  combatSelected = typeof forceValue === 'boolean' ? forceValue : !combatSelected;
+  btnSlotCombat.classList.toggle('active', combatSelected);
+  if (state.islandWorld) {
+    state.islandWorld.setCombatSelected(combatSelected);
+  }
+}
+
+btnSlotCombat.addEventListener('click', () => toggleCombat());
+
 document.getElementById('btn-npc-interact').addEventListener('click', openQuestModal);
 
 document.getElementById('btn-menu-home').addEventListener('click', () => {
@@ -737,6 +750,12 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       document.getElementById('btn-menu-leave').click();
     }
+    return;
+  }
+
+  if (e.code === 'Digit1') {
+    e.preventDefault();
+    toggleCombat();
     return;
   }
 
