@@ -1357,6 +1357,23 @@ body {
   pointer-events: none;
 }
 
+.mastery-readout {
+  background: rgba(12, 14, 18, 0.9);
+  border: 1.5px solid rgba(250, 204, 21, 0.45);
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mastery-readout strong {
+  color: #86efac;
+}
+
 .skill-row {
   display: flex;
   align-items: center;

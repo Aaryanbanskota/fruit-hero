@@ -414,6 +414,10 @@ function enterIsland(role) {
       document.getElementById('hud-frag-val').textContent = (fragments || 0).toLocaleString();
       const xRow = document.getElementById('skill-row-x');
       if (xRow) xRow.classList.toggle('locked', (combatMastery || 1) < 20);
+      const uiCombatMastery = document.getElementById('ui-combat-mastery');
+      const uiFruitMastery = document.getElementById('ui-fruit-mastery');
+      if (uiCombatMastery) uiCombatMastery.textContent = (combatMastery || 1).toLocaleString();
+      if (uiFruitMastery) uiFruitMastery.textContent = state.progression.fruitMastery.toLocaleString();
     },
   });
 }
@@ -814,8 +818,90 @@ function handleAdminCommand(text) {
     return;
   }
 
+  if (cmd === 'mastery') {
+    let target = state.progression.selectedWeapon || 'combat';
+    let numRaw = argStr;
+    if (parts.length >= 2 && ['combat', 'fruit', 'sword'].includes(parts[1].toLowerCase())) {
+      target = parts[1].toLowerCase();
+      numRaw = parts.slice(2).join(' ');
+    }
+    const val = parseAdminAmount(numRaw);
+    if (val === null || val < 1) {
+      appendChatMessage('system', 'Usage: /mastery [combat|fruit|sword] <number> (e.g. /mastery 25 or /mastery fruit 50)');
+      return;
+    }
+    const res = state.progression.setMastery(target, val);
+    if (state.islandWorld) {
+      state.islandWorld._emitStats();
+      state.islandWorld.triggerLevelUpEffect(res.level);
+    }
+    spawnRewardToast([{ cls: 'rt-mastery', text: `<${res.key}> MASTERY LEVEL UP! (${res.level.toLocaleString()})` }]);
+    appendChatMessage('system', `[ADMIN] ${res.key} Mastery set to ${res.level.toLocaleString()}!`);
+    return;
+  }
+
+  if (cmd === 'kill') {
+    const targetName = argStr.trim();
+    const selfNames = ['', 'me', 'self', 'player 1', state.avatar.name.toLowerCase()];
+    if (selfNames.includes(targetName.toLowerCase())) {
+      if (state.islandWorld) state.islandWorld.respawn();
+      appendChatMessage('system', `[ADMIN] Killed ${state.avatar.name}!`);
+      return;
+    }
+    if (state.serverChannel) {
+      state.serverChannel.send({ type: 'system', text: `[ADMIN] ${targetName} was eliminated by Admin.` });
+    }
+    if (state.islandWorld) {
+      const matchEnemy = state.islandWorld.enemies.find(
+        (e) => e.alive && e.name.toLowerCase().includes(targetName.toLowerCase())
+      );
+      if (matchEnemy) {
+        matchEnemy.hp = 0;
+        matchEnemy.alive = false;
+        matchEnemy.respawnTimer = 6.0;
+        matchEnemy.group.visible = false;
+        state.islandWorld.onEnemyDefeat(matchEnemy.type, matchEnemy.name);
+      }
+    }
+    appendChatMessage('system', `[ADMIN] Executed /kill on "${targetName}"!`);
+    return;
+  }
+
+  if (cmd === 'ban') {
+    const targetName = argStr.trim();
+    if (!targetName) {
+      appendChatMessage('system', 'Usage: /ban <username>');
+      return;
+    }
+    const banned = JSON.parse(localStorage.getItem('fruit_hero_banned_users_v1') || '[]');
+    if (!banned.includes(targetName.toLowerCase())) {
+      banned.push(targetName.toLowerCase());
+      localStorage.setItem('fruit_hero_banned_users_v1', JSON.stringify(banned));
+    }
+    if (state.serverChannel) {
+      state.serverChannel.send({ type: 'system', text: `[ADMIN] ${targetName} has been banned from the server.` });
+    }
+    appendChatMessage('system', `[ADMIN] Banned "${targetName}"!`);
+    if (targetName.toLowerCase() === state.avatar.name.toLowerCase() || targetName.toLowerCase() === 'me') {
+      showScreen('landing');
+    }
+    return;
+  }
+
+  if (cmd === 'unban') {
+    const targetName = argStr.trim().toLowerCase();
+    const banned = JSON.parse(localStorage.getItem('fruit_hero_banned_users_v1') || '[]')
+      .filter((u) => u !== targetName);
+    localStorage.setItem('fruit_hero_banned_users_v1', JSON.stringify(banned));
+    appendChatMessage('system', `[ADMIN] Unbanned "${argStr.trim()}"!`);
+    return;
+  }
+
   if (cmd === 'help') {
-    appendChatMessage('system', '[ADMIN] Commands: /level <n>, /money <amount>, /frag <amount>, /points <n>, /heal');
+    appendChatMessage(
+      'system',
+      '[ADMIN] Commands: /level <n>, /money <amount>, /mastery [combat|fruit|sword] <n>, /kill <user>, /ban <user>, /unban <user>, /frag <n>, /points <n>, /heal'
+    );
     return;
   }
 

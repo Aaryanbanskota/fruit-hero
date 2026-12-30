@@ -96,6 +96,9 @@ export class PlayerProgression {
     this.statPoints = 0;
     this.combatMastery = 1;
     this.combatMasteryXp = 0;
+    this.fruitMastery = 1;
+    this.swordMastery = 1;
+    this.selectedWeapon = 'combat';
     this.stats = {
       melee: 1,
       defense: 1,
@@ -112,6 +115,22 @@ export class PlayerProgression {
 
   getXpToNext() {
     return getXpToNextLevel(this.level);
+  }
+
+  setMastery(target, level) {
+    const lv = Math.max(1, Math.floor(level));
+    const key = (target || this.selectedWeapon || 'combat').toLowerCase();
+    if (key === 'fruit') {
+      this.fruitMastery = lv;
+      return { key: 'Fruit', level: this.fruitMastery };
+    }
+    if (key === 'sword') {
+      this.swordMastery = lv;
+      return { key: 'Sword', level: this.swordMastery };
+    }
+    this.combatMastery = lv;
+    this.combatMasteryXp = 0;
+    return { key: 'Combat', level: this.combatMastery };
   }
 
   getCombatMasteryToNext() {
