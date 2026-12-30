@@ -180,7 +180,7 @@ function renderInventoryModal() {
 
     const icon = document.createElement('span');
     icon.className = 'inv-item-icon';
-    icon.textContent = item.icon;
+    icon.innerHTML = SVG_ICONS[item.iconKey] || SVG_ICONS.sword;
 
     const bottom = document.createElement('div');
     bottom.className = 'inv-item-bottom';
@@ -225,6 +225,20 @@ function updateQuestBoxUI() {
   document.getElementById('quest-box-rewards').textContent = `Reward: +${q.rewardXp} XP • +${q.rewardCoins} Coins`;
 }
 
+const SVG_ICONS = {
+  fist: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v6"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>',
+  shield: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l7 4v6c0 5-3.5 9-7 10-3.5-1-7-5-7-10V6l7-4z"/></svg>',
+  sword: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="14.5 17.5 3 6 3 3 6 3 17.5 14.5"/><line x1="13" y1="19" x2="19" y2="13"/><line x1="16" y1="16" x2="20" y2="20"/></svg>',
+  gun: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 8h15l2 3H8l-2 7H3l1-7H3V8z"/></svg>',
+  flame: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2c1.5 3 4 4.5 4 8a4 4 0 1 1-8 0c0-2 1-3.5 2-5 0 2 1 3 2 3z"/></svg>',
+  rocket: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="M12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>',
+  coat: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4l4 2 4 4-2 3-2-1v8H8v-8l-2 1-2-3 4-4 4-2z"/></svg>',
+  key: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M21 2l-9.6 9.6"/><path d="M15.5 7.5l3 3"/></svg>',
+  coin: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.5 9.5a2.5 2.5 0 0 0-5 0c0 2 5 2 5 4.5a2.5 2.5 0 0 1-5 0"/></svg>',
+  lock: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  arrow: '<svg class="stat-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>',
+};
+
 function renderStatsModal() {
   const p = state.progression;
   const derived = p.getDerived();
@@ -233,11 +247,11 @@ function renderStatsModal() {
     `Max Health: ${derived.maxHealth} • Max Energy: ${derived.maxEnergy} • Defense: ${derived.defense} • Attack DMG: ${derived.attackDamage}`;
 
   const rows = [
-    { key: 'melee', icon: '👊', name: 'Melee', color: '#f87171', desc: 'Increases Melee damage, Energy & Health' },
-    { key: 'defense', icon: '🛡️', name: 'Defense', color: '#60a5fa', desc: 'Increases Health, Defense & Energy' },
-    { key: 'sword', icon: '⚔️', name: 'Sword', color: '#4ade80', desc: 'Increases Sword damage' },
-    { key: 'gun', icon: '🔫', name: 'Gun', color: '#fbbf24', desc: 'Increases Gun damage' },
-    { key: 'fruit', icon: '🍎', name: 'Fruit', color: '#c084fc', desc: 'Increases Fruit damage & Energy' },
+    { key: 'melee', iconKey: 'fist', name: 'Melee', color: '#f87171', desc: 'Increases Melee damage, Energy & Health' },
+    { key: 'defense', iconKey: 'shield', name: 'Defense', color: '#60a5fa', desc: 'Increases Health, Defense & Energy' },
+    { key: 'sword', iconKey: 'sword', name: 'Sword', color: '#4ade80', desc: 'Increases Sword damage' },
+    { key: 'gun', iconKey: 'gun', name: 'Gun', color: '#fbbf24', desc: 'Increases Gun damage' },
+    { key: 'fruit', iconKey: 'flame', name: 'Fruit', color: '#c084fc', desc: 'Increases Fruit damage & Energy' },
   ];
 
   const list = document.getElementById('stats-list');
@@ -251,7 +265,8 @@ function renderStatsModal() {
 
     const icon = document.createElement('span');
     icon.className = 'blox-stat-icon';
-    icon.textContent = r.icon;
+    icon.style.color = r.color;
+    icon.innerHTML = SVG_ICONS[r.iconKey] || '';
 
     const textWrap = document.createElement('div');
     const title = document.createElement('div');
@@ -306,11 +321,13 @@ function openQuestModal() {
     const isActive = state.progression.activeQuest && state.progression.activeQuest.id === q.id;
     const locked = state.progression.level < q.minLevel;
     btn.disabled = isActive || locked;
-    btn.textContent = isActive
-      ? `⚔️ ${q.title} (Active)`
+    const iconHtml = locked ? SVG_ICONS.lock : SVG_ICONS.sword;
+    const labelText = isActive
+      ? `${q.title} (Active)`
       : locked
-        ? `🔒 ${q.title} (Lv ${q.minLevel}+)`
-        : `⚔️ ${q.title} (+${q.rewardXp} XP, +$${q.rewardCoins})`;
+        ? `${q.title} (Lv ${q.minLevel}+)`
+        : `${q.title} (+${q.rewardXp} XP, +$${q.rewardCoins})`;
+    btn.innerHTML = `${iconHtml}<span>${labelText}</span>`;
 
     btn.addEventListener('click', () => {
       state.progression.acceptQuest(q.id);
@@ -325,7 +342,7 @@ function openQuestModal() {
   const nevermind = document.createElement('button');
   nevermind.type = 'button';
   nevermind.className = 'qd-option-btn nevermind';
-  nevermind.textContent = '➡️ Nevermind';
+  nevermind.innerHTML = `${SVG_ICONS.arrow}<span>Nevermind</span>`;
   nevermind.addEventListener('click', () => closeModal(document.getElementById('modal-quest')));
   list.appendChild(nevermind);
 
@@ -1049,7 +1066,7 @@ document.getElementById('btn-hud-shop').addEventListener('click', () => {
 });
 
 document.getElementById('btn-hud-menu').addEventListener('click', () => {
-  openModal(document.getElementById('modal-player-menu'));
+  document.getElementById('blox-sub-buttons').classList.toggle('collapsed');
 });
 
 document.getElementById('btn-open-stats').addEventListener('click', () => {
