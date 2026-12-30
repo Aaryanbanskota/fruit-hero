@@ -1,39 +1,28 @@
 /**
  * Dynamic RPG progression, stats, leveling, and quest system for Fruit Hero.
- * All derived stats (Max Health, Max Energy, Defense, Damage, XP curves)
- * are computed dynamically from stat points and level—nothing is hardcoded.
+ * Bandits (Lv 0+) level the player up to Lv 10; Pirate Raiders (Lv 10+) give higher XP & Coins.
  */
 
 export const QUEST_TEMPLATES = [
   {
     id: 'quest-bandits',
-    title: 'Clear the Cove Bandits',
+    title: 'Island Bandits',
     targetType: 'bandit',
     targetName: 'Island Bandit',
     requiredCount: 5,
-    rewardXp: 120,
-    rewardCoins: 50,
+    rewardXp: 220,
+    rewardCoins: 100,
     minLevel: 0,
   },
   {
     id: 'quest-raiders',
-    title: 'Repel the Pirate Raiders',
+    title: 'Pirate Raiders',
     targetType: 'raider',
     targetName: 'Pirate Raider',
-    requiredCount: 7,
-    rewardXp: 280,
-    rewardCoins: 130,
-    minLevel: 1,
-  },
-  {
-    id: 'quest-marauders',
-    title: 'Defeat the Sea Marauders',
-    targetType: 'marauder',
-    targetName: 'Sea Marauder',
-    requiredCount: 10,
-    rewardXp: 520,
-    rewardCoins: 280,
-    minLevel: 3,
+    requiredCount: 5,
+    rewardXp: 750,
+    rewardCoins: 350,
+    minLevel: 10,
   },
 ];
 
@@ -44,39 +33,36 @@ export const ENEMY_ARCHETYPES = {
     tint: '#b91c1c',
     maxHp: 45,
     damage: 4,
+    killXp: 35,
+    killCoins: 15,
+    minLevel: 0,
+    // 8 Bandits on the West/Left side of the flat island
     positions: [
-      [14, -10], [19, -6], [22, -14], [12, -18], [24, -20],
+      [-18, -10], [-24, -6], [-20, 0], [-26, 4],
+      [-18, 8], [-25, 12], [-30, -2], [-29, 8],
     ],
   },
   raider: {
     type: 'raider',
     name: 'Pirate Raider',
-    tint: '#7c2d12',
-    maxHp: 85,
-    damage: 7,
+    tint: '#6d28d9',
+    maxHp: 135,
+    damage: 10,
+    killXp: 120,
+    killCoins: 45,
+    minLevel: 10,
+    // 8 Pirate Raiders on the East/Right side of the flat island (Lv 10+)
     positions: [
-      [-18, -14], [-24, -10], [-20, -22], [-27, -18],
-    ],
-  },
-  marauder: {
-    type: 'marauder',
-    name: 'Sea Marauder',
-    tint: '#4c1d95',
-    maxHp: 140,
-    damage: 11,
-    positions: [
-      [16, 18], [22, 22], [10, 24],
+      [18, -10], [24, -6], [20, 0], [26, 4],
+      [18, 8], [25, 12], [30, -2], [29, 8],
     ],
   },
 };
 
 export function getXpToNextLevel(level) {
-  return 100 + level * 60;
+  return 100 + level * 45;
 }
 
-/**
- * Dynamically computes all combat and survival attributes from allocated stats.
- */
 export function computeDerivedStats(stats, level = 0) {
   const baseHealth = 100;
   const baseEnergy = 100;
@@ -88,6 +74,7 @@ export function computeDerivedStats(stats, level = 0) {
   const defense = baseDefense + stats.melee * 2 + stats.defense * 4;
   const meleeDamage = 15 + stats.melee * 4 + levelBonus;
   const swordDamage = 18 + stats.sword * 5 + levelBonus;
+  const gunDamage = 18 + (stats.gun || 1) * 5 + levelBonus;
   const fruitDamage = 20 + stats.fruit * 6 + levelBonus;
 
   return {
@@ -96,6 +83,7 @@ export function computeDerivedStats(stats, level = 0) {
     defense,
     meleeDamage,
     swordDamage,
+    gunDamage,
     fruitDamage,
     attackDamage: Math.max(meleeDamage, swordDamage, fruitDamage),
   };
@@ -106,11 +94,13 @@ export class PlayerProgression {
     this.level = 0;
     this.xp = 0;
     this.coins = 0;
+    this.fragments = 0;
     this.statPoints = 0;
     this.stats = {
       melee: 1,
       defense: 1,
       sword: 1,
+      gun: 1,
       fruit: 1,
     };
     this.activeQuest = null;
@@ -132,9 +122,21 @@ export class PlayerProgression {
     return true;
   }
 
+  refundStats() {
+    let refunded = 0;
+    for (const key of Object.keys(this.stats)) {
+      if (this.stats[key] > 1) {
+        refunded += this.stats[key] - 1;
+        this.stats[key] = 1;
+      }
+    }
+    this.statPoints += refunded;
+    return refunded;
+  }
+
   acceptQuest(templateId) {
     const tpl = QUEST_TEMPLATES.find((q) => q.id === templateId);
-    if (!tpl) return null;
+    if (!tpl || this.level < tpl.minLevel) return null;
     this.activeQuest = {
       ...tpl,
       progress: 0,
@@ -142,21 +144,25 @@ export class PlayerProgression {
     return this.activeQuest;
   }
 
-  /**
-   * Records an enemy defeat; returns completion result if quest finished.
-   */
   recordEnemyDefeat(enemyType) {
-    if (!this.activeQuest || this.activeQuest.targetType !== enemyType) {
-      return null;
+    const arch = ENEMY_ARCHETYPES[enemyType];
+    let levelsGained = 0;
+    if (arch) {
+      levelsGained += this.grantRewards(arch.killXp, arch.killCoins);
     }
+
+    if (!this.activeQuest || this.activeQuest.targetType !== enemyType) {
+      return { completed: false, levelsGained };
+    }
+
     this.activeQuest.progress += 1;
     if (this.activeQuest.progress < this.activeQuest.requiredCount) {
-      return { completed: false, quest: this.activeQuest };
+      return { completed: false, quest: this.activeQuest, levelsGained };
     }
 
     const finished = { ...this.activeQuest };
     this.activeQuest = null;
-    const levelsGained = this.grantRewards(finished.rewardXp, finished.rewardCoins);
+    levelsGained += this.grantRewards(finished.rewardXp, finished.rewardCoins);
     return {
       completed: true,
       quest: finished,

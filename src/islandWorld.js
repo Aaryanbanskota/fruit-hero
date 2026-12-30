@@ -4,10 +4,10 @@ import { preloadPirateAssets, instantiateProp } from './pirateAssets.js';
 import { ENEMY_ARCHETYPES } from './rpgSystem.js';
 import { playClickSound, playCollectSound, playRespawnSound } from './sound.js';
 
-const ISLAND_RADIUS = 44;
-export const SPAWN_POINT = { x: 0, y: 0, z: 0 };
-const QUEST_NPC_POS = { x: 4.5, z: -4.5 };
-const RENDER_DISTANCE = 48;
+const ISLAND_RADIUS = 46;
+export const SPAWN_POINT = { x: 0, y: 0, z: 2.5 };
+const QUEST_NPC_POS = { x: 0, z: -4.2 };
+const RENDER_DISTANCE = 52;
 
 export class IslandWorld {
   constructor(container, minimapCanvas, options = {}) {
@@ -18,7 +18,7 @@ export class IslandWorld {
     this.role = options.role || 'thief';
     this.progression = options.progression;
     this.onStatsChange = options.onStatsChange || (() => {});
-    this.onFruitCollect = options.onFruitCollect || (() => {});
+    this.onChestCollect = options.onChestCollect || (() => {});
     this.onNearQuestNpc = options.onNearQuestNpc || (() => {});
     this.onEnemyDefeat = options.onEnemyDefeat || (() => {});
     this.onReady = options.onReady || (() => {});
@@ -44,16 +44,17 @@ export class IslandWorld {
     this.isDead = false;
     this.deathTimer = 0;
     this.combatSelected = false;
+    this.sprintToggled = false;
     this.attackCooldown = 0;
     this.attackSwingTimer = 0;
+    this.punchHand = 0;
     this.wasNearQuestNpc = false;
 
     const derived = this.progression.getDerived();
     this.health = derived.maxHealth;
     this.energy = derived.maxEnergy;
-    this.fruitsCollected = 0;
 
-    this.fruits = [];
+    this.chests = [];
     this.trees = [];
     this.colliders = [];
     this.cullableProps = [];
@@ -62,7 +63,7 @@ export class IslandWorld {
     this.questMarker = null;
 
     this._initScene();
-    this._buildTwoLayerTerrain();
+    this._buildFlatAndRaisedTerrain();
     this._bindEvents();
     this._loadAllWorldAssets();
     this._animate();
@@ -74,11 +75,10 @@ export class IslandWorld {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x6eb5e5);
-    this.scene.fog = new THREE.FogExp2(0x88c8f2, 0.008);
+    this.scene.fog = new THREE.FogExp2(0x88c8f2, 0.0075);
 
-    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 160);
+    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 165);
 
-    // Disable expensive real-time shadow maps for maximum speed on low-end devices
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
@@ -89,14 +89,13 @@ export class IslandWorld {
     this.renderer.shadowMap.enabled = false;
     this.container.appendChild(this.renderer.domElement);
 
-    const hemi = new THREE.HemisphereLight(0xffe9c7, 0x3b5c34, 1.1);
+    const hemi = new THREE.HemisphereLight(0xffe9c7, 0x3b5c34, 1.15);
     this.scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff0cc, 1.6);
+    const sun = new THREE.DirectionalLight(0xfff0cc, 1.55);
     sun.position.set(30, 46, 22);
     this.scene.add(sun);
 
-    // Fast contact shadow disc under player
     const shadowDisc = new THREE.Mesh(
       new THREE.CircleGeometry(0.65, 16),
       new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3 })
@@ -114,34 +113,22 @@ export class IslandWorld {
   }
 
   /**
-   * Two-layer island height lookup:
-   * - Layer 1 (lower harbor/village): y ~ 0.06 - 0.21
-   * - Ramp connecting Layer 1 (z=-6) up to Layer 2 (z=-13) around x in [-3.5, 3.5]
-   * - Layer 2 (upper pirate stronghold plateau): y = 2.40 (center at (0, -22), radius 16)
+   * Flat main island (y = 0.12) with a raised center platform (r <= 11, y = 1.60)
+   * and smooth 360-degree sloped skirt from r = 11 to r = 16.
    */
   _getGroundHeight(x, z) {
-    // Ramp between Layer 1 and Layer 2
-    if (Math.abs(x) <= 3.5 && z <= -6 && z >= -13) {
-      const t = (-6 - z) / 7;
-      return 0.16 + t * (2.4 - 0.16);
-    }
-
-    // Layer 2 upper plateau
-    const distLayer2 = Math.hypot(x, z + 22);
-    if (distLayer2 <= 16.0) {
-      return 2.4;
-    }
-
-    // Layer 1 lower island
     const r = Math.hypot(x, z);
-    if (r <= 2.05) return 0.21;
-    if (r <= 8.0) return 0.16;
-    if (Math.abs(x) <= 2.2 && z >= ISLAND_RADIUS - 3 && z <= ISLAND_RADIUS + 10) return 0.23;
-    if (r <= ISLAND_RADIUS - 4.0) return 0.11;
+    if (r <= 11.0) return 1.60;
+    if (r < 16.0) {
+      const t = (16.0 - r) / 5.0;
+      return 0.12 + t * (1.60 - 0.12);
+    }
+    if (Math.abs(x) <= 2.2 && z >= ISLAND_RADIUS - 3 && z <= ISLAND_RADIUS + 10) return 0.22;
+    if (r <= ISLAND_RADIUS - 4.0) return 0.12;
     return 0.06;
   }
 
-  _buildTwoLayerTerrain() {
+  _buildFlatAndRaisedTerrain() {
     // Ocean
     const ocean = new THREE.Mesh(
       new THREE.CircleGeometry(180, 36),
@@ -151,79 +138,46 @@ export class IslandWorld {
     ocean.position.y = -0.7;
     this.scene.add(ocean);
 
-    // Layer 1: Sandy beach
+    // Flat sandy beach ring
     const sand = new THREE.Mesh(
-      new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS + 2.8, 1.2, 36),
+      new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS + 2.8, 1.2, 40),
       new THREE.MeshLambertMaterial({ color: 0xdfc890 })
     );
-    sand.position.y = -0.55;
+    sand.position.y = -0.54;
     this.scene.add(sand);
 
-    // Layer 1: Lower grass
-    const grass = new THREE.Mesh(
-      new THREE.CylinderGeometry(ISLAND_RADIUS - 4.2, ISLAND_RADIUS - 3.5, 0.5, 36),
+    // Flat green island base (y top = 0.12)
+    const flatGrass = new THREE.Mesh(
+      new THREE.CylinderGeometry(ISLAND_RADIUS - 4.0, ISLAND_RADIUS - 3.5, 0.5, 40),
       new THREE.MeshLambertMaterial({ color: 0x458b3c })
     );
-    grass.position.y = -0.15;
-    this.scene.add(grass);
+    flatGrass.position.y = -0.13;
+    this.scene.add(flatGrass);
 
-    // Layer 1: Cobblestone central plaza
-    const plaza = new THREE.Mesh(
-      new THREE.CylinderGeometry(8.0, 8.3, 0.15, 24),
+    // Raised center mound with smooth sloped skirt (top r=11 at y=1.60, bottom r=16 at y=0.12)
+    const raisedCenter = new THREE.Mesh(
+      new THREE.CylinderGeometry(11.0, 16.0, 1.48, 32),
+      new THREE.MeshLambertMaterial({ color: 0x4f9a44 })
+    );
+    raisedCenter.position.y = 0.86;
+    this.scene.add(raisedCenter);
+
+    // Cobblestone plaza on top of the raised center
+    const centerPlaza = new THREE.Mesh(
+      new THREE.CylinderGeometry(9.2, 9.5, 0.06, 28),
       new THREE.MeshLambertMaterial({ color: 0x857f74 })
     );
-    plaza.position.y = 0.08;
-    this.scene.add(plaza);
+    centerPlaza.position.y = 1.58;
+    this.scene.add(centerPlaza);
 
-    // Layer 2: Upper Pirate Stronghold Plateau (y = 2.4)
-    const layer2Cliff = new THREE.Mesh(
-      new THREE.CylinderGeometry(16.0, 17.8, 2.3, 28),
-      new THREE.MeshLambertMaterial({ color: 0x6b6257 })
-    );
-    layer2Cliff.position.set(0, 1.2, -22);
-    this.scene.add(layer2Cliff);
-
-    const layer2Top = new THREE.Mesh(
-      new THREE.CylinderGeometry(16.0, 16.0, 0.2, 28),
-      new THREE.MeshLambertMaterial({ color: 0x3b7a34 })
-    );
-    layer2Top.position.set(0, 2.3, -22);
-    this.scene.add(layer2Top);
-
-    // Ramp connecting Layer 1 -> Layer 2
-    const rampLen = Math.hypot(7, 2.24);
-    const ramp = new THREE.Mesh(
-      new THREE.BoxGeometry(7.0, 0.3, rampLen),
-      new THREE.MeshLambertMaterial({ color: 0x7c5c3e })
-    );
-    ramp.position.set(0, 1.15, -9.5);
-    ramp.rotation.x = Math.atan2(2.24, 7);
-    this.scene.add(ramp);
-
-    // Selected Enemy Spawn Zone marker on Layer 2
-    const enemyZoneRing = new THREE.Mesh(
-      new THREE.RingGeometry(11.2, 11.7, 32),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
-    );
-    enemyZoneRing.rotation.x = -Math.PI / 2;
-    enemyZoneRing.position.set(0, 2.42, -22);
-    this.scene.add(enemyZoneRing);
-
-    // Center Spawn Point compass pad on Layer 1
+    // Center Spawn Point compass pad
     const spawnPad = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.9, 2.1, 0.12, 24),
-      new THREE.MeshLambertMaterial({ color: 0xb45309, emissive: 0x78350f, emissiveIntensity: 0.35 })
+      new THREE.RingGeometry(1.4, 1.85, 24),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
     );
-    spawnPad.position.set(SPAWN_POINT.x, 0.14, SPAWN_POINT.z);
+    spawnPad.rotation.x = -Math.PI / 2;
+    spawnPad.position.set(SPAWN_POINT.x, 1.62, SPAWN_POINT.z);
     this.scene.add(spawnPad);
-
-    const spawnRing = new THREE.Mesh(
-      new THREE.RingGeometry(1.55, 1.85, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide })
-    );
-    spawnRing.rotation.x = -Math.PI / 2;
-    spawnRing.position.set(SPAWN_POINT.x, 0.21, SPAWN_POINT.z);
-    this.scene.add(spawnRing);
   }
 
   async _loadAllWorldAssets() {
@@ -258,10 +212,10 @@ export class IslandWorld {
     }
   }
 
-  _placeProp(template, x, z, height, rotY = 0, colliderRadius = 0) {
+  _placeProp(template, x, z, height, rotY = 0, colliderRadius = 0, sinkOffset = 0.02) {
     const obj = instantiateProp(template, height, rotY);
     if (!obj) return null;
-    const y = this._getGroundHeight(x, z) - 0.02;
+    const y = this._getGroundHeight(x, z) - sinkOffset;
     obj.position.set(x, y, z);
     this.scene.add(obj);
     this.cullableProps.push(obj);
@@ -272,67 +226,122 @@ export class IslandWorld {
   }
 
   _populatePirateIsland(assets) {
-    // Layer 1 Landmarks & Village
-    this._placeProp(assets.cottage, -13, 4, 5.2, 0.5, 2.6);
-    this._placeProp(assets.cottage, 13, 10, 5.0, -0.9, 2.6);
-    this._placeProp(assets.dock, 0, ISLAND_RADIUS + 2, 2.8, Math.PI / 2, 0);
-    this._placeProp(assets.barrel, -8.5, 2.0, 1.25, 0.2, 0.55);
-    this._placeProp(assets.barrel, 9.2, 6.5, 1.25, 1.1, 0.55);
+    // Harbor dock & village cottages on flat Layer 1
+    this._placeProp(assets.dock, 0, ISLAND_RADIUS + 2, 2.8, Math.PI / 2, 0, 0.05);
+    this._placeProp(assets.cottage, -10, 22, 5.2, 0.3, 2.6, 0.12);
+    this._placeProp(assets.cottage, 10, 22, 5.0, -0.3, 2.6, 0.12);
+    this._placeProp(assets.lighthouse, 0, -34, 12.5, 0, 2.6, 0.25);
+    this._placeProp(assets.ruins, 26, -18, 5.2, 0.8, 2.5, 0.2);
+    this._placeProp(assets.barrel, -8, 17, 1.2, 0.2, 0.55, 0.04);
+    this._placeProp(assets.barrel, 8, 17, 1.2, 1.1, 0.55, 0.04);
 
-    // Layer 2 Pirate Stronghold Landmarks
-    this._placeProp(assets.lighthouse, -11, -30, 12.0, 0.6, 2.6);
-    this._placeProp(assets.ruins, 10, -29, 5.2, 0.8, 2.5);
-    this._placeProp(assets.chest, 0, -34, 1.1, 0, 0.6);
-
-    // Trees (Layer 1)
+    // Trees sunk -0.45m into the ground so trunks NEVER float
     const oakCoords = [
-      [-18, -6], [19, -5], [-24, 12], [24, 14], [-9, 27], [28, -4], [15, 24], [-26, -12],
+      [-14, -22], [14, -22], [-34, -12], [34, -12],
+      [-34, 14], [34, 14], [-18, 30], [18, 30],
     ];
     oakCoords.forEach(([x, z], i) => {
-      this._placeProp(assets.oak, x, z, 7.2, i * 1.1, 1.0);
+      this._placeProp(assets.oak, x, z, 7.6, i * 1.1, 1.0, 0.45);
       this.trees.push({ x, z });
     });
 
-    // Grounded Apple Fruits
-    for (let i = 0; i < 8; i++) {
-      const mesh = instantiateProp(assets.apple, 0.8, i) || new THREE.Mesh(
-        new THREE.SphereGeometry(0.4, 10, 10),
-        new THREE.MeshBasicMaterial({ color: 0xef4444 })
+    // Collectible Treasure Chests (gives Coins/$ when collected — NO rocks/apples!)
+    const chestCoords = [
+      [-8, -6, 0.4],
+      [8, -6, -0.4],
+      [-32, 3, 1.2],
+      [32, 3, -1.2],
+      [0, -24, 0],
+      [0, 28, Math.PI],
+    ];
+    chestCoords.forEach(([x, z, rotY]) => {
+      const mesh = instantiateProp(assets.chest, 1.15, rotY) || new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.8, 0.8),
+        new THREE.MeshLambertMaterial({ color: 0xd97706 })
       );
-      this._placeFruitRandomly(mesh);
+      const gy = this._getGroundHeight(x, z);
+      mesh.position.set(x, gy - 0.02, z);
       this.scene.add(mesh);
-      this.fruits.push({ mesh });
-    }
+      this.chests.push({
+        mesh,
+        x,
+        z,
+        active: true,
+        respawnTimer: 0,
+        rewardCoins: 50,
+      });
+    });
   }
 
-  _placeFruitRandomly(mesh) {
-    const angle = Math.random() * Math.PI * 2;
-    const dist = 7 + Math.random() * (ISLAND_RADIUS - 13);
-    const x = Math.cos(angle) * dist;
-    const z = Math.sin(angle) * dist;
-    const groundY = this._getGroundHeight(x, z);
-    mesh.position.set(x, groundY + 0.05, z);
+  _createQuestSignSprite() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 256, 160);
+
+    // ? badge
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(128, 52, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    ctx.fillStyle = '#facc15';
+    ctx.font = 'bold 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 128, 54);
+
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 6;
+    ctx.font = '900 34px sans-serif';
+    ctx.strokeText('QUEST', 128, 126);
+    ctx.fillText('QUEST', 128, 126);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(1.8, 1.15, 1);
+    sprite.position.y = 3.1;
+    return sprite;
   }
 
   async _spawnQuestNpc() {
-    const { model } = await loadCharacterModel({ tint: '#f59e0b', scale: 1.05 });
+    const { model } = await loadCharacterModel({ tint: '#38bdf8', scale: 1.05 });
     if (this.disposed) return;
 
     const group = new THREE.Group();
     const y = this._getGroundHeight(QUEST_NPC_POS.x, QUEST_NPC_POS.z);
     group.position.set(QUEST_NPC_POS.x, y, QUEST_NPC_POS.z);
-    group.rotation.y = Math.atan2(-QUEST_NPC_POS.x, -QUEST_NPC_POS.z);
+    group.rotation.y = Math.atan2(SPAWN_POINT.x - QUEST_NPC_POS.x, SPAWN_POINT.z - QUEST_NPC_POS.z);
     group.add(model);
     group.updateMatrixWorld(true);
     const bones = this._setupRigBones(model);
     if (bones.leftArm) bones.leftArm.bone.quaternion.copy(bones.leftArm.rest).multiply(bones.leftArmDown);
     if (bones.rightArm) bones.rightArm.bone.quaternion.copy(bones.rightArm.rest).multiply(bones.rightArmDown);
 
-    const marker = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.28, 0),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+    // Glowing yellow/cyan ring under Quest Giver (like reference image 4)
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(1.55, 1.8, 28),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
     );
-    marker.position.y = 2.75;
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = 0.04;
+    group.add(outerRing);
+
+    const innerRing = new THREE.Mesh(
+      new THREE.CircleGeometry(1.55, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+    );
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.03;
+    group.add(innerRing);
+
+    const marker = this._createQuestSignSprite();
     group.add(marker);
 
     this.scene.add(group);
@@ -342,18 +351,9 @@ export class IslandWorld {
   }
 
   async _spawnEnemies() {
-    // Spawn enemies inside the Selected Enemy Spawn Area on Layer 2
-    const spawnCoords = {
-      bandit: [[-6, -18], [6, -18], [-8, -24], [8, -24], [0, -20]],
-      raider: [[-10, -28], [10, -28], [-4, -31], [4, -31]],
-      marauder: [[0, -26], [-5, -26], [5, -26]],
-    };
-
     const tasks = [];
-    for (const [type, coords] of Object.entries(spawnCoords)) {
-      const arch = ENEMY_ARCHETYPES[type];
-      if (!arch) continue;
-      for (const [x, z] of coords) {
+    for (const arch of Object.values(ENEMY_ARCHETYPES)) {
+      for (const [x, z] of arch.positions) {
         tasks.push(this._createEnemy(arch, x, z));
       }
     }
@@ -373,16 +373,14 @@ export class IslandWorld {
     if (bones.leftArm) bones.leftArm.bone.quaternion.copy(bones.leftArm.rest).multiply(bones.leftArmDown);
     if (bones.rightArm) bones.rightArm.bone.quaternion.copy(bones.rightArm.rest).multiply(bones.rightArmDown);
 
-    // Subtle enemy attack hitbox ring around enemy feet
     const hitboxRing = new THREE.Mesh(
-      new THREE.RingGeometry(2.05, 2.2, 24),
+      new THREE.RingGeometry(2.05, 2.2, 20),
       new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.35 })
     );
     hitboxRing.rotation.x = -Math.PI / 2;
     hitboxRing.position.y = 0.05;
     group.add(hitboxRing);
 
-    // HP bar above head
     const barBg = new THREE.Mesh(
       new THREE.PlaneGeometry(1.2, 0.14),
       new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.DoubleSide })
@@ -468,6 +466,7 @@ export class IslandWorld {
     bones.rightArmDown = computeArmDownQuat(bones.rightArm, bones.rightForeArm, -1);
 
     const worldRight = new THREE.Vector3(1, 0, 0);
+    const worldUp = new THREE.Vector3(0, 1, 0);
     bones.leftArmSwingAxis = computeLocalSwingAxis(bones.leftArm, worldRight);
     bones.rightArmSwingAxis = computeLocalSwingAxis(bones.rightArm, worldRight);
     bones.leftLegSwingAxis = computeLocalSwingAxis(bones.leftUpLeg, worldRight);
@@ -475,6 +474,7 @@ export class IslandWorld {
     bones.leftKneeAxis = computeLocalSwingAxis(bones.leftLeg, worldRight);
     bones.rightKneeAxis = computeLocalSwingAxis(bones.rightLeg, worldRight);
     bones.spineAxis = computeLocalSwingAxis(bones.spine, worldRight);
+    bones.spineTwistAxis = computeLocalSwingAxis(bones.spine, worldUp);
 
     return bones;
   }
@@ -503,17 +503,13 @@ export class IslandWorld {
     this.combatSelected = Boolean(selected);
   }
 
-  /**
-   * Player fist punch: only allowed when Combat ('1') is selected.
-   * Lands when player's attack hitbox overlaps an enemy's hitbox.
-   */
   performAttack() {
     if (!this.isReady || this.isDead || !this.combatSelected || this.attackCooldown > 0) return;
-    this.attackCooldown = 0.35;
-    this.attackSwingTimer = 0.22;
+    this.attackCooldown = 0.34;
+    this.attackSwingTimer = 0.24;
+    this.punchHand = 1 - this.punchHand;
     playClickSound();
 
-    // Player attack hitbox center 1.0m in front of player, radius 2.2m
     const hitX = this.playerGroup.position.x - Math.sin(this.playerYaw) * 1.0;
     const hitZ = this.playerGroup.position.z - Math.cos(this.playerYaw) * 1.0;
     const playerHitRadius = 2.2;
@@ -568,6 +564,7 @@ export class IslandWorld {
       xp: this.progression.xp,
       xpToNext: this.progression.getXpToNext(),
       coins: this.progression.coins,
+      fragments: this.progression.fragments,
       statPoints: this.progression.statPoints,
     });
   }
@@ -580,6 +577,8 @@ export class IslandWorld {
       this.keys.add(e.code);
       if (e.code === 'KeyF') {
         this.performAttack();
+      } else if (e.code === 'KeyQ') {
+        this.sprintToggled = !this.sprintToggled;
       }
     };
     this._onKeyUp = (e) => this.keys.delete(e.code);
@@ -621,9 +620,6 @@ export class IslandWorld {
     window.addEventListener('resize', this._onResize);
   }
 
-  /**
-   * Distance-based render culling + simple hitbox-driven enemy chase & attack.
-   */
   _updateWorldAndEnemies(delta) {
     const px = this.playerGroup.position.x;
     const pz = this.playerGroup.position.z;
@@ -661,7 +657,6 @@ export class IslandWorld {
 
       if (enemy.attackTimer > 0) enemy.attackTimer -= delta;
 
-      // Enemy aggro/chase hitbox (6.5m): moves toward player, then attacks inside 2.2m hitbox
       if (!this.isDead && dist < 6.5 && Math.abs(this.playerGroup.position.y - enemy.group.position.y) < 2.2) {
         enemy.group.rotation.y = Math.atan2(dx, dz);
         if (dist > 1.8) {
@@ -682,8 +677,26 @@ export class IslandWorld {
       }
     }
 
-    if (this.questMarker) {
-      this.questMarker.rotation.y += delta * 2.0;
+    // Chest collection & respawn
+    for (const chest of this.chests) {
+      if (!chest.active) {
+        chest.respawnTimer -= delta;
+        if (chest.respawnTimer <= 0) {
+          chest.active = true;
+          chest.mesh.visible = true;
+        }
+        continue;
+      }
+      const dist = Math.hypot(px - chest.x, pz - chest.z);
+      chest.mesh.visible = dist < RENDER_DISTANCE;
+      if (dist < 1.9) {
+        chest.active = false;
+        chest.mesh.visible = false;
+        chest.respawnTimer = 15.0;
+        this.progression.coins += chest.rewardCoins;
+        playCollectSound();
+        this.onChestCollect(chest.rewardCoins);
+      }
     }
   }
 
@@ -729,11 +742,12 @@ export class IslandWorld {
     }
 
     const isMoving = forward !== 0 || turn !== 0;
-    const wantsSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+    const wantsSprint = this.sprintToggled || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
     const isSprinting = forward > 0 && wantsSprint && this.energy > 2;
 
     if (isSprinting) {
-      this.energy = Math.max(0, this.energy - 26 * delta);
+      this.energy = Math.max(0, this.energy - 22 * delta);
+      if (this.energy <= 2) this.sprintToggled = false;
     } else {
       this.energy = Math.min(derived.maxEnergy, this.energy + 14 * delta);
     }
@@ -741,7 +755,7 @@ export class IslandWorld {
     this.playerGroup.rotation.y = this.playerYaw;
 
     if (forward !== 0) {
-      const speed = isSprinting ? 11.5 : forward < 0 ? 4.6 : 6.8;
+      const speed = isSprinting ? 12.8 : forward < 0 ? 4.6 : 6.8;
       this.playerGroup.position.x -= Math.sin(this.playerYaw) * forward * speed * delta;
       this.playerGroup.position.z -= Math.cos(this.playerYaw) * forward * speed * delta;
 
@@ -765,21 +779,31 @@ export class IslandWorld {
       }
     }
 
-    // Limb animation
+    // Limb animation (Idle, Walk, Q-Sprint, Combat Punch)
     if (this.playerModel && this.bones) {
       this.playerModel.position.y = 0;
-      if (this.attackSwingTimer > 0 && this.bones.rightArm) {
-        const punchQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightArmSwingAxis, 1.35);
-        this.bones.rightArm.bone.quaternion
-          .copy(this.bones.rightArm.rest)
-          .multiply(this.bones.rightArmDown)
-          .multiply(punchQ);
+
+      if (this.attackSwingTimer > 0) {
+        const t = this.attackSwingTimer / 0.24;
+        const punchAngle = Math.sin(t * Math.PI) * 1.65;
+        const activeArm = this.punchHand === 0 ? this.bones.rightArm : this.bones.leftArm;
+        const activeAxis = this.punchHand === 0 ? this.bones.rightArmSwingAxis : this.bones.leftArmSwingAxis;
+        const activeDown = this.punchHand === 0 ? this.bones.rightArmDown : this.bones.leftArmDown;
+        if (activeArm) {
+          const punchQ = new THREE.Quaternion().setFromAxisAngle(activeAxis, punchAngle);
+          activeArm.bone.quaternion.copy(activeArm.rest).multiply(activeDown).multiply(punchQ);
+        }
+        if (this.bones.spine) {
+          const twist = (this.punchHand === 0 ? 1 : -1) * Math.sin(t * Math.PI) * 0.35;
+          const twistQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineTwistAxis, twist);
+          this.bones.spine.bone.quaternion.copy(this.bones.spine.rest).multiply(twistQ);
+        }
       } else if (isMoving) {
-        const freq = isSprinting ? 12.5 : 8.5;
+        const freq = isSprinting ? 14.5 : 8.5;
         const dir = forward < 0 ? -1 : 1;
         const swing = Math.sin(elapsed * freq) * dir;
-        const legAmp = isSprinting ? 0.7 : 0.48;
-        const armAmp = isSprinting ? 0.72 : 0.45;
+        const legAmp = isSprinting ? 0.85 : 0.48;
+        const armAmp = isSprinting ? 0.92 : 0.45;
 
         if (this.bones.leftArm) {
           const swingQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftArmSwingAxis, swing * armAmp);
@@ -804,15 +828,15 @@ export class IslandWorld {
           this.bones.rightUpLeg.bone.quaternion.copy(this.bones.rightUpLeg.rest).multiply(legQ);
         }
         if (this.bones.leftLeg) {
-          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftKneeAxis, Math.max(0, swing) * 0.6);
+          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftKneeAxis, Math.max(0, swing) * (isSprinting ? 0.9 : 0.6));
           this.bones.leftLeg.bone.quaternion.copy(this.bones.leftLeg.rest).multiply(kneeQ);
         }
         if (this.bones.rightLeg) {
-          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightKneeAxis, Math.max(0, -swing) * 0.6);
+          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightKneeAxis, Math.max(0, -swing) * (isSprinting ? 0.9 : 0.6));
           this.bones.rightLeg.bone.quaternion.copy(this.bones.rightLeg.rest).multiply(kneeQ);
         }
         if (this.bones.spine) {
-          const leanQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineAxis, isSprinting ? -0.15 : -0.07);
+          const leanQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineAxis, isSprinting ? -0.26 : -0.07);
           this.bones.spine.bone.quaternion.copy(this.bones.spine.rest).multiply(leanQ);
         }
       } else {
@@ -842,21 +866,10 @@ export class IslandWorld {
       this.playerGroup.position.x - QUEST_NPC_POS.x,
       this.playerGroup.position.z - QUEST_NPC_POS.z
     );
-    const nearNpc = distToNpc < 4.0;
+    const nearNpc = distToNpc < 4.2;
     if (nearNpc !== this.wasNearQuestNpc) {
       this.wasNearQuestNpc = nearNpc;
       this.onNearQuestNpc(nearNpc);
-    }
-
-    for (const fruit of this.fruits) {
-      const dist = this.playerGroup.position.distanceTo(fruit.mesh.position);
-      if (dist < 1.8) {
-        this._placeFruitRandomly(fruit.mesh);
-        this.fruitsCollected += 1;
-        this.energy = Math.min(derived.maxEnergy, this.energy + 12);
-        playCollectSound();
-        this.onFruitCollect(this.fruitsCollected);
-      }
     }
 
     this._emitStats();
@@ -897,22 +910,23 @@ export class IslandWorld {
 
     ctx.fillStyle = '#458b3c';
     ctx.beginPath();
-    ctx.arc(cx, cy, (ISLAND_RADIUS - 4.2) * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy, (ISLAND_RADIUS - 4.0) * scale, 0, Math.PI * 2);
     ctx.fill();
 
-    // Layer 2 plateau on minimap
-    ctx.fillStyle = '#3b7a34';
+    // Raised center mound
+    ctx.fillStyle = '#5fb052';
     ctx.beginPath();
-    ctx.arc(cx, cy - 22 * scale, 16 * scale, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 11 * scale, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#166534';
-    for (const t of this.trees) {
-      ctx.beginPath();
-      ctx.arc(cx + t.x * scale, cy + t.z * scale, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+    // Treasure chests (gold squares)
+    ctx.fillStyle = '#f59e0b';
+    for (const c of this.chests) {
+      if (!c.active) continue;
+      ctx.fillRect(cx + c.x * scale - 2, cy + c.z * scale - 2, 4, 4);
     }
 
+    // Enemy NPCs (red dots)
     ctx.fillStyle = '#ef4444';
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -921,6 +935,7 @@ export class IslandWorld {
       ctx.fill();
     }
 
+    // Quest NPC (cyan/yellow dot)
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     ctx.arc(cx + QUEST_NPC_POS.x * scale, cy + QUEST_NPC_POS.z * scale, 3.5, 0, Math.PI * 2);

@@ -198,28 +198,42 @@
         [E] Talk to Captain Morgan (Quests)
       </button>
 
-      <!-- Bottom-left: Menu, LV 0, Health, Energy -->
-      <div class="hud-bottom-left">
-        <button id="btn-hud-menu" class="hud-menu-btn" type="button">Menu</button>
-
-        <div class="hud-level-row">
-          <span class="lv-prefix">LV</span>
-          <span id="hud-level-val" class="lv-number">0</span>
-          <span id="hud-role-tag" class="hud-role-tag">Thief</span>
-        </div>
-        <div class="hud-xp-track">
-          <div id="hud-xp-fill" class="hud-xp-fill" style="width: 0%"></div>
-        </div>
-        <div id="hud-xp-text" class="hud-xp-text">XP: 0 / 100 &bull; Coins: 0</div>
-
-        <div class="hud-stat-bar health-bar">
-          <div id="hud-health-fill" class="stat-fill health-fill" style="width: 100%"></div>
-          <span id="hud-health-label" class="stat-label">Health 130/130</span>
+      <!-- Bottom-left: Blox-style F/$, 2x2 Gold Grid, Diamond Level, Energy/XP/Health -->
+      <div class="hud-bottom-left blox-hud">
+        <div class="currency-stack">
+          <div class="currency-frag">F <span id="hud-frag-val">0</span></div>
+          <div class="currency-beli">$ <span id="hud-coins-val">0</span></div>
         </div>
 
-        <div class="hud-stat-bar energy-bar">
-          <div id="hud-energy-fill" class="stat-fill energy-fill" style="width: 100%"></div>
-          <span id="hud-energy-label" class="stat-label">Energy 117/117</span>
+        <div class="blox-btn-grid">
+          <button id="btn-hud-stats" class="blox-gold-btn" type="button">Stats</button>
+          <button id="btn-hud-items" class="blox-gold-btn" type="button">Items</button>
+          <button id="btn-hud-menu" class="blox-gold-btn" type="button">Menu</button>
+          <button id="btn-hud-shop" class="blox-gold-btn" type="button">Shop</button>
+        </div>
+
+        <div class="blox-bars-wrap">
+          <div class="level-diamond" title="Player Level">
+            <div class="level-diamond-inner">
+              <span class="ld-label">Level</span>
+              <span id="hud-level-val" class="ld-num">0</span>
+            </div>
+          </div>
+
+          <div class="blox-bars-col">
+            <div class="blox-bar energy-bar">
+              <div id="hud-energy-fill" class="blox-fill energy-fill" style="width: 100%"></div>
+              <span id="hud-energy-label" class="blox-bar-text">Energy 117/117</span>
+            </div>
+            <div class="blox-bar xp-bar">
+              <div id="hud-xp-fill" class="blox-fill xp-fill" style="width: 0%"></div>
+              <span id="hud-xp-text" class="blox-xp-text">0 / 100</span>
+            </div>
+            <div class="blox-bar health-bar">
+              <div id="hud-health-fill" class="blox-fill health-fill" style="width: 100%"></div>
+              <span id="hud-health-label" class="blox-bar-text">Health 130/130</span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -231,14 +245,10 @@
         </button>
       </div>
 
-      <!-- Bottom-right: Controls hint & Fruit counter -->
+      <!-- Bottom-right: Controls hint -->
       <div class="hud-bottom-right">
-        <div class="fruit-counter">
-          <span>&#127822; Fruits:</span>
-          <strong id="hud-fruit-count">0</strong>
-        </div>
         <div class="controls-hint">
-          WASD Move &bull; 1 Combat &bull; Click/F Punch &bull; E Quest NPC &bull; Space Jump &bull; Shift Sprint
+          WASD Move &bull; Q Sprint &bull; 1 Combat &bull; Click/F Punch &bull; E Quest &bull; Space Jump
         </div>
       </div>
     </section>
@@ -402,32 +412,33 @@
       </div>
     </div>
 
-    <!-- MODAL: STATS PANEL (Melee, Defense, Sword, Fruit) -->
+    <!-- MODAL: STATS PANEL (Blox-style yellow header, 5 stats, Refund) -->
     <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h2>Character Stats</h2>
-          <button class="modal-close" data-close-modal="modal-stats" type="button">&times;</button>
-        </div>
-        <div class="stats-summary-row">
-          <span>Available Points: <strong id="stats-points-val">0</strong></span>
-          <span>Coins: <strong id="stats-coins-val">0</strong></span>
+      <div class="blox-stats-card">
+        <div class="blox-stats-header">
+          <span class="blox-stats-title">Stats</span>
+          <div class="blox-stats-head-btns">
+            <button id="btn-stats-help" class="blox-help-btn" type="button" title="Stats Info">?</button>
+            <button class="blox-close-btn" data-close-modal="modal-stats" type="button">&times;</button>
+          </div>
         </div>
         <div id="stats-derived-summary" class="stats-derived-summary"></div>
-        <div id="stats-list" class="stats-list"></div>
+        <div id="stats-list" class="blox-stats-list"></div>
+        <div class="blox-stats-footer">
+          <span>Stat Points: <strong id="stats-points-val">0</strong></span>
+          <button id="btn-stats-refund" class="blox-refund-btn" type="button">Refund</button>
+        </div>
       </div>
     </div>
 
-    <!-- MODAL: QUEST GIVER NPC -->
-    <div id="modal-quest" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-      <div class="modal-card">
-        <div class="modal-header">
-          <h2>Captain Morgan — Pirate Quests</h2>
-          <button class="modal-close" data-close-modal="modal-quest" type="button">&times;</button>
-        </div>
-        <p class="modal-subtitle">Select a task to earn XP, Coins, and Stat Points:</p>
-        <div id="quest-list" class="quest-list"></div>
+    <!-- OVERLAY: QUEST GIVER (Bottom-left banner + Right-side quest buttons) -->
+    <div id="modal-quest" class="quest-dialogue-overlay hidden" role="dialog" aria-modal="true">
+      <div class="quest-dialogue-banner">
+        <div class="qd-title">Quest</div>
+        <div class="qd-sub">~ Quest Giver ~</div>
+        <div class="qd-prompt">Please select a quest.</div>
       </div>
+      <div id="quest-list" class="quest-dialogue-options"></div>
     </div>
 
     <script type="module" src="/src/main.js"></script>
