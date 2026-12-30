@@ -59,11 +59,18 @@ export class IslandWorld {
     this.colliders = [];
     this.cullableProps = [];
     this.enemies = [];
+    this.islandMeshes = [];
+    this.groundRaycaster = new THREE.Raycaster();
+    this.rayOrigin = new THREE.Vector3();
+    this.rayDown = new THREE.Vector3(0, -1, 0);
+    this.lastGroundX = Infinity;
+    this.lastGroundZ = Infinity;
+    this.cachedGroundY = 0.2;
     this.questNpcGroup = null;
     this.questMarker = null;
 
     this._initScene();
-    this._buildFlatAndRaisedTerrain();
+    this._buildOceanBackdrop();
     this._bindEvents();
     this._loadAllWorldAssets();
     this._animate();
@@ -113,70 +120,79 @@ export class IslandWorld {
   }
 
   /**
-   * Flat main island (y = 0.12) with a raised center platform (r <= 11, y = 1.60)
-   * and smooth 360-degree sloped skirt from r = 11 to r = 16.
+   * Raycasts downward against starter_pirates_island_blox_fruit.glb meshes
+   * so shoes, NPCs, enemies, and chests sit accurately on the island surface.
    */
-  _getGroundHeight(x, z) {
-    const r = Math.hypot(x, z);
-    if (r <= 11.0) return 1.60;
-    if (r < 16.0) {
-      const t = (16.0 - r) / 5.0;
-      return 0.12 + t * (1.60 - 0.12);
+  _getGroundHeight(x, z, force = false) {
+    if (this.islandMeshes.length === 0) return 0.2;
+    if (!force && Math.abs(x - this.lastGroundX) < 0.05 && Math.abs(z - this.lastGroundZ) < 0.05) {
+      return this.cachedGroundY;
     }
-    if (Math.abs(x) <= 2.2 && z >= ISLAND_RADIUS - 3 && z <= ISLAND_RADIUS + 10) return 0.22;
-    if (r <= ISLAND_RADIUS - 4.0) return 0.12;
-    return 0.06;
+    this.rayOrigin.set(x, 22, z);
+    this.groundRaycaster.set(this.rayOrigin, this.rayDown);
+    const hits = this.groundRaycaster.intersectObjects(this.islandMeshes, false);
+    let y = 0.2;
+    for (const h of hits) {
+      if (h.point.y <= 10.5 && h.point.y >= -2.0) {
+        y = h.point.y;
+        break;
+      }
+    }
+    if (!force) {
+      this.lastGroundX = x;
+      this.lastGroundZ = z;
+      this.cachedGroundY = y;
+    }
+    return y;
   }
 
-  _buildFlatAndRaisedTerrain() {
-    // Ocean
+  _buildOceanBackdrop() {
     const ocean = new THREE.Mesh(
-      new THREE.CircleGeometry(180, 36),
+      new THREE.CircleGeometry(200, 36),
       new THREE.MeshBasicMaterial({ color: 0x0b5d7a })
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.y = -0.7;
+    ocean.position.y = -0.35;
     this.scene.add(ocean);
+  }
 
-    // Flat sandy beach ring
-    const sand = new THREE.Mesh(
-      new THREE.CylinderGeometry(ISLAND_RADIUS, ISLAND_RADIUS + 2.8, 1.2, 40),
-      new THREE.MeshLambertMaterial({ color: 0xdfc890 })
-    );
-    sand.position.y = -0.54;
-    this.scene.add(sand);
+  _setupCustomIsland(islandScene) {
+    if (!islandScene) return;
+    const island = islandScene.clone(true);
+    const box = new THREE.Box3().setFromObject(island);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxSpan = Math.max(size.x, size.z) || 1;
+    const scale = 104 / maxSpan;
+    island.scale.setScalar(scale);
 
-    // Flat green island base (y top = 0.12)
-    const flatGrass = new THREE.Mesh(
-      new THREE.CylinderGeometry(ISLAND_RADIUS - 4.0, ISLAND_RADIUS - 3.5, 0.5, 40),
-      new THREE.MeshLambertMaterial({ color: 0x458b3c })
-    );
-    flatGrass.position.y = -0.13;
-    this.scene.add(flatGrass);
+    island.updateMatrixWorld(true);
+    const scaledBox = new THREE.Box3().setFromObject(island);
+    const center = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    island.position.set(-center.x, -scaledBox.min.y - 0.3, -center.z);
+    island.updateMatrixWorld(true);
 
-    // Raised center mound with smooth sloped skirt (top r=11 at y=1.60, bottom r=16 at y=0.12)
-    const raisedCenter = new THREE.Mesh(
-      new THREE.CylinderGeometry(11.0, 16.0, 1.48, 32),
-      new THREE.MeshLambertMaterial({ color: 0x4f9a44 })
-    );
-    raisedCenter.position.y = 0.86;
-    this.scene.add(raisedCenter);
+    island.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = false;
+        obj.receiveShadow = false;
+        this.islandMeshes.push(obj);
+      }
+    });
 
-    // Cobblestone plaza on top of the raised center
-    const centerPlaza = new THREE.Mesh(
-      new THREE.CylinderGeometry(9.2, 9.5, 0.06, 28),
-      new THREE.MeshLambertMaterial({ color: 0x857f74 })
-    );
-    centerPlaza.position.y = 1.58;
-    this.scene.add(centerPlaza);
+    this.scene.add(island);
 
-    // Center Spawn Point compass pad
+    // Place Spawn Point ring right on the island surface
+    const spawnY = this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z, true);
+    this.playerGroup.position.set(SPAWN_POINT.x, spawnY, SPAWN_POINT.z);
+
     const spawnPad = new THREE.Mesh(
       new THREE.RingGeometry(1.4, 1.85, 24),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
     );
     spawnPad.rotation.x = -Math.PI / 2;
-    spawnPad.position.set(SPAWN_POINT.x, 1.62, SPAWN_POINT.z);
+    spawnPad.position.set(SPAWN_POINT.x, spawnY + 0.04, SPAWN_POINT.z);
     this.scene.add(spawnPad);
   }
 
@@ -195,7 +211,8 @@ export class IslandWorld {
       this.bones = this._setupRigBones(this.playerModel);
       this._applyIdlePose(0);
 
-      this._populatePirateIsland(assets);
+      this._setupCustomIsland(assets.island);
+      this._spawnTreasureChests(assets);
 
       await Promise.all([
         this._spawnQuestNpc(),
@@ -225,42 +242,23 @@ export class IslandWorld {
     return obj;
   }
 
-  _populatePirateIsland(assets) {
-    // Harbor dock & village cottages on flat Layer 1
-    this._placeProp(assets.dock, 0, ISLAND_RADIUS + 2, 2.8, Math.PI / 2, 0, 0.05);
-    this._placeProp(assets.cottage, -10, 22, 5.2, 0.3, 2.6, 0.12);
-    this._placeProp(assets.cottage, 10, 22, 5.0, -0.3, 2.6, 0.12);
-    this._placeProp(assets.lighthouse, 0, -34, 12.5, 0, 2.6, 0.25);
-    this._placeProp(assets.ruins, 26, -18, 5.2, 0.8, 2.5, 0.2);
-    this._placeProp(assets.barrel, -8, 17, 1.2, 0.2, 0.55, 0.04);
-    this._placeProp(assets.barrel, 8, 17, 1.2, 1.1, 0.55, 0.04);
-
-    // Trees sunk -0.45m into the ground so trunks NEVER float
-    const oakCoords = [
-      [-14, -22], [14, -22], [-34, -12], [34, -12],
-      [-34, 14], [34, 14], [-18, 30], [18, 30],
-    ];
-    oakCoords.forEach(([x, z], i) => {
-      this._placeProp(assets.oak, x, z, 7.6, i * 1.1, 1.0, 0.45);
-      this.trees.push({ x, z });
-    });
-
-    // Collectible Treasure Chests (gives Coins/$ when collected — NO rocks/apples!)
+  _spawnTreasureChests(assets) {
+    // Collectible Treasure Chests placed across starter_pirates_island_blox_fruit.glb
     const chestCoords = [
       [-8, -6, 0.4],
       [8, -6, -0.4],
-      [-32, 3, 1.2],
-      [32, 3, -1.2],
-      [0, -24, 0],
-      [0, 28, Math.PI],
+      [-26, 4, 1.2],
+      [26, 4, -1.2],
+      [0, -22, 0],
+      [0, 24, Math.PI],
     ];
     chestCoords.forEach(([x, z, rotY]) => {
       const mesh = instantiateProp(assets.chest, 1.15, rotY) || new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.8, 0.8),
         new THREE.MeshLambertMaterial({ color: 0xd97706 })
       );
-      const gy = this._getGroundHeight(x, z);
-      mesh.position.set(x, gy - 0.02, z);
+      const gy = this._getGroundHeight(x, z, true);
+      mesh.position.set(x, gy, z);
       this.scene.add(mesh);
       this.chests.push({
         mesh,
