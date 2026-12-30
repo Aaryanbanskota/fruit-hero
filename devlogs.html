@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fruit Hero — Developer Logs</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      body {
+        background: #14161a;
+        color: #e5e7eb;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        line-height: 1.55;
+        padding: 36px 20px;
+      }
+      .container {
+        max-width: 860px;
+        margin: 0 auto;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        padding-bottom: 16px;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      h1 { font-size: 26px; font-weight: 800; color: #ffffff; }
+      .badge {
+        font-size: 12px;
+        font-weight: 700;
+        background: rgba(59, 130, 246, 0.18);
+        color: #93c5fd;
+        border: 1px solid rgba(59, 130, 246, 0.35);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .log-list { display: flex; flex-direction: column; gap: 16px; }
+      .log-entry {
+        background: #1d2026;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-left: 4px solid #3b82f6;
+        border-radius: 10px;
+        padding: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .log-meta {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 12px;
+        color: #9ca3af;
+      }
+      .log-title { font-size: 18px; font-weight: 800; color: #ffffff; }
+      .log-items {
+        padding-left: 18px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 14px;
+        color: #d1d5db;
+      }
+      .tag {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        padding: 2px 8px;
+        border-radius: 4px;
+        background: rgba(16, 185, 129, 0.16);
+        color: #6ee7b7;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div>
+          <h1>Fruit Hero — Developer Logs</h1>
+          <p style="color:#9ca3af;font-size:13px;">
+            Read-only internal development changelog maintained in code (not linked in game UI)
+          </p>
+        </div>
+        <span class="badge">READ-ONLY &bull; DEV LOGS</span>
+      </header>
+
+      <div id="log-list" class="log-list"></div>
+    </div>
+
+    <script>
+      const HARDCODED_LOGS = [
+        {
+          timestamp: '2026-12-30 20:54 +05:45',
+          tag: 'Repo / Security',
+          title: 'Phase 3: MIT License, Read-Only Dev Logs & GitHub Push',
+          items: [
+            'Added MIT LICENSE file (Copyright (c) 2026 Aaryan) and .gitignore.',
+            'Locked /devlogs.html to read-only hardcoded logs maintained in source code (removed user input form and localStorage editing).',
+            'Committed and pushed Fruit Hero codebase to https://github.com/Aaryanbanskota/fruit-hero.git.'
+          ]
+        },
+        {
+          timestamp: '2026-12-30 20:49 +05:45',
+          tag: 'Feature / Fix',
+          title: 'Phase 2: Walking Animation, Inline Join Server, Click Sounds, Home Confirm & Spawn Point',
+          items: [
+            'Added procedural walking/sprinting/idle locomotion + bone swing support for karma-thapa-small.glb in src/islandWorld.js.',
+            'Moved Join Server / Create Server box inline inside the Landing Page sidebar where Play, Join Server, and Change Avatar live.',
+            'Added fast Web Audio API click, collect, and respawn sound effects in src/sound.js.',
+            'Added "Are you sure you want to leave?" modal on Home click with Leave, Refresh, and Respawn (dies and respawns at Spawn Point).',
+            'Created glowing Spawn Point pad at (0, 0, 0) on the island plaza and marked it on the minimap.',
+            'Created standalone /devlogs.html page outside the game UI to track timestamps and updates.'
+          ]
+        },
+        {
+          timestamp: '2026-12-30 20:45 +05:45',
+          tag: 'Initial Build',
+          title: 'Phase 1: Landing Page, Server Codes, Role Selection & 3D Island',
+          items: [
+            'Initialized Vite + Three.js project with local Draco decoder (public/draco/gltf/) for karma-thapa-small.glb.',
+            'Built Landing Page with Play, Join Server, Change Avatar, wing logo, and interactive 3D character preview.',
+            'Built Private Server creation (Server Name only, default 12 max players, 6-char alphanumeric join code) and code-based joining.',
+            'Built Role Selection screen (Thief / Police) and 3D Island with HUD (Home, chat, map, Server, Menu, LV 3000, Health, Energy).'
+          ]
+        }
+      ];
+
+      const list = document.getElementById('log-list');
+      HARDCODED_LOGS.forEach((entry) => {
+        const card = document.createElement('article');
+        card.className = 'log-entry';
+
+        const meta = document.createElement('div');
+        meta.className = 'log-meta';
+        meta.innerHTML = `<span>${entry.timestamp}</span><span class="tag">${entry.tag}</span>`;
+
+        const title = document.createElement('div');
+        title.className = 'log-title';
+        title.textContent = entry.title;
+
+        const ul = document.createElement('ul');
+        ul.className = 'log-items';
+        entry.items.forEach((text) => {
+          const li = document.createElement('li');
+          li.textContent = text;
+          ul.appendChild(li);
+        });
+
+        card.appendChild(meta);
+        card.appendChild(title);
+        card.appendChild(ul);
+        list.appendChild(card);
+      });
+    </script>
+  </body>
+</html>
