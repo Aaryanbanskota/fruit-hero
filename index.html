@@ -468,7 +468,51 @@
       </div>
     </div>
 
-    <!-- OVERLAY: QUEST GIVER (Bottom-left banner + Right-side quest buttons) -->
+    <!-- MODAL: INVENTORY (Blox-style Backpack / Wardrobe / Stash) -->
+    <div id="modal-inventory" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="inv-wrapper">
+        <div class="inv-side-tabs">
+          <button class="inv-tab active" data-inv-tab="backpack" type="button">
+            <span class="inv-tab-icon">&#127890;</span>
+            <span>Backpack</span>
+          </button>
+          <button class="inv-tab" data-inv-tab="wardrobe" type="button">
+            <span class="inv-tab-icon">&#128085;</span>
+            <span>Wardrobe</span>
+          </button>
+          <button class="inv-tab" data-inv-tab="stash" type="button">
+            <span class="inv-tab-icon">&#129520;</span>
+            <span>Stash</span>
+          </button>
+        </div>
+
+        <div class="inv-card">
+          <div class="blox-stats-header">
+            <span class="blox-stats-title">INVENTORY</span>
+            <button class="blox-close-btn" data-close-modal="modal-inventory" type="button">&times;</button>
+          </div>
+
+          <div class="inv-controls">
+            <select id="inv-category-filter" class="inv-select">
+              <option value="all">All (8)</option>
+              <option value="Combat">Combat</option>
+              <option value="Fruit">Fruit</option>
+              <option value="Sword">Sword</option>
+              <option value="Accessory">Accessory</option>
+              <option value="Material">Material</option>
+            </select>
+            <div class="inv-search-wrap">
+              <span aria-hidden="true">&#128269;</span>
+              <input id="inv-search-input" type="text" placeholder="Search..." autocomplete="off" />
+            </div>
+          </div>
+
+          <div id="inv-grid" class="inv-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: QUEST GIVER NPC -->
     <div id="modal-quest" class="quest-dialogue-overlay hidden" role="dialog" aria-modal="true">
       <div class="quest-dialogue-banner">
         <div class="qd-title">Quest</div>

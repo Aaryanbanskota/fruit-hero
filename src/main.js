@@ -135,6 +135,81 @@ function closeAllModals() {
   closeModal(document.getElementById('modal-player-menu'));
   closeModal(document.getElementById('modal-stats'));
   closeModal(document.getElementById('modal-quest'));
+  closeModal(document.getElementById('modal-inventory'));
+}
+
+let activeInvTab = 'backpack';
+
+function renderInventoryModal() {
+  const filterVal = document.getElementById('inv-category-filter').value;
+  const query = document.getElementById('inv-search-input').value.trim().toLowerCase();
+  const grid = document.getElementById('inv-grid');
+  grid.innerHTML = '';
+
+  const tabItems = state.progression.inventory.filter((it) => it.tab === activeInvTab);
+  const allOpt = document.querySelector('#inv-category-filter option[value="all"]');
+  if (allOpt) allOpt.textContent = `All (${state.progression.inventory.length})`;
+
+  const filtered = tabItems.filter((it) => {
+    const matchCat = filterVal === 'all' || it.category === filterVal;
+    const matchQuery = !query || it.name.toLowerCase().includes(query) || it.badge.toLowerCase().includes(query);
+    return matchCat && matchQuery;
+  });
+
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.style.cssText = 'grid-column:1/-1;text-align:center;color:#9ca3af;padding:40px 0;font-weight:700;';
+    empty.textContent = 'No items found in this tab.';
+    grid.appendChild(empty);
+    return;
+  }
+
+  filtered.forEach((item) => {
+    const card = document.createElement('button');
+    card.type = 'button';
+    const isEquipped = state.progression.equippedItemId === item.id;
+    card.className = `inv-item-card rarity-${item.rarity}${isEquipped ? ' equipped' : ''}`;
+
+    const badge = document.createElement('span');
+    badge.className = 'inv-item-badge';
+    badge.textContent = isEquipped ? 'Equipped' : item.badge;
+
+    const cat = document.createElement('span');
+    cat.className = 'inv-item-cat';
+    cat.textContent = item.category;
+
+    const icon = document.createElement('span');
+    icon.className = 'inv-item-icon';
+    icon.textContent = item.icon;
+
+    const bottom = document.createElement('div');
+    bottom.className = 'inv-item-bottom';
+    const qty = document.createElement('span');
+    qty.textContent = item.qty > 1 ? String(item.qty) : '';
+    const name = document.createElement('span');
+    name.textContent = item.name;
+    bottom.appendChild(qty);
+    bottom.appendChild(name);
+
+    card.appendChild(badge);
+    card.appendChild(cat);
+    card.appendChild(icon);
+    card.appendChild(bottom);
+
+    card.addEventListener('click', () => {
+      state.progression.equippedItemId = item.id;
+      if (['Combat', 'Fruit', 'Sword'].includes(item.category)) {
+        state.progression.selectedWeapon = item.category.toLowerCase();
+      }
+      if (item.category === 'Combat') {
+        toggleCombat(true);
+      }
+      appendChatMessage('system', `Equipped ${item.name} (${item.category})!`);
+      renderInventoryModal();
+    });
+
+    grid.appendChild(card);
+  });
 }
 
 function updateQuestBoxUI() {
@@ -954,8 +1029,20 @@ document.getElementById('btn-stats-refund').addEventListener('click', () => {
 });
 
 document.getElementById('btn-hud-items').addEventListener('click', () => {
-  appendChatMessage('system', 'Items inventory coming soon!');
+  renderInventoryModal();
+  openModal(document.getElementById('modal-inventory'));
 });
+
+document.querySelectorAll('.inv-tab').forEach((tabBtn) => {
+  tabBtn.addEventListener('click', () => {
+    activeInvTab = tabBtn.dataset.invTab;
+    document.querySelectorAll('.inv-tab').forEach((b) => b.classList.toggle('active', b === tabBtn));
+    renderInventoryModal();
+  });
+});
+
+document.getElementById('inv-category-filter').addEventListener('change', renderInventoryModal);
+document.getElementById('inv-search-input').addEventListener('input', renderInventoryModal);
 
 document.getElementById('btn-hud-shop').addEventListener('click', () => {
   appendChatMessage('system', 'Pirate Shop coming soon!');

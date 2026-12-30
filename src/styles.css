@@ -1475,6 +1475,187 @@ body {
   100% { opacity: 0; transform: translateX(-90px); }
 }
 
+/* =========================================================
+   BLOX-STYLE INVENTORY MODAL (Sample UI)
+   ========================================================= */
+.inv-wrapper {
+  display: flex;
+  align-items: flex-start;
+  max-width: 680px;
+  width: 100%;
+}
+
+.inv-side-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 48px;
+  z-index: 2;
+}
+
+.inv-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 74px;
+  padding: 10px 6px;
+  background: #2b2d34;
+  color: #e5e7eb;
+  border: 2px solid #111111;
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.inv-tab.active {
+  background: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+  color: #111111;
+}
+
+.inv-tab-icon {
+  font-size: 22px;
+}
+
+.inv-card {
+  flex: 1;
+  background: #14161b;
+  border: 3px solid #111111;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+}
+
+.inv-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 8px;
+}
+
+.inv-select {
+  background: #1e2028;
+  color: #ffffff;
+  border: 2px solid #0b0c10;
+  border-radius: 6px;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 800;
+  min-width: 140px;
+}
+
+.inv-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #1e2028;
+  border: 2px solid #0b0c10;
+  border-radius: 6px;
+  padding: 6px 10px;
+  flex: 1;
+  max-width: 220px;
+}
+
+.inv-search-wrap input {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 13px;
+  outline: none;
+  width: 100%;
+}
+
+.inv-grid {
+  padding: 10px 14px 16px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+  min-height: 240px;
+  max-height: 330px;
+  overflow-y: auto;
+}
+
+.inv-item-card {
+  position: relative;
+  height: 112px;
+  border-radius: 8px;
+  border: 3px solid #eab308;
+  background: linear-gradient(180deg, #3f3b26 0%, #1d1f26 100%);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #ffffff;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.inv-item-card.rarity-silver {
+  border-color: #94a3b8;
+  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+}
+
+.inv-item-card.rarity-blue {
+  border-color: #38bdf8;
+  background: linear-gradient(180deg, #1e3a5f 0%, #0f172a 100%);
+}
+
+.inv-item-card.equipped {
+  box-shadow: 0 0 0 2px #22c55e, 0 0 14px rgba(34, 197, 94, 0.5);
+}
+
+.inv-item-card:hover {
+  transform: translateY(-2px);
+}
+
+.inv-item-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.inv-item-card.equipped .inv-item-badge {
+  background: #16a34a;
+}
+
+.inv-item-cat {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fde047;
+  margin-top: 10px;
+}
+
+.inv-item-icon {
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.inv-item-bottom {
+  position: absolute;
+  bottom: 4px;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 900;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+}
+
 .fruit-counter {
   background: rgba(0, 0, 0, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.16);
