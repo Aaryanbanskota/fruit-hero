@@ -2,54 +2,70 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const MODEL_URL = '/karma-thapa-small.glb';
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('/draco/gltf/');
 
-const sharedLoader = new GLTFLoader();
+export const sharedLoader = new GLTFLoader();
 sharedLoader.setDRACOLoader(dracoLoader);
 
+let cachedCharacterGltf = null;
+
 /**
- * Loads karma-thapa-small.glb, normalizes its height and ground alignment,
- * and applies the selected avatar's tint/scale.
+ * Loads karma-thapa-small.glb once, caches it, and clones a normalized instance
+ * with SkeletonUtils so player + NPCs share zero bone/material state.
  */
 export function loadCharacterModel(avatarConfig = {}) {
+  const buildInstance = (gltf) => {
+    const root = SkeletonUtils.clone(gltf.scene);
+    const box = new THREE.Box3().setFromObject(root);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+
+    const targetHeight = 2.2 * (avatarConfig.scale || 1);
+    const scaleFactor = size.y > 0 ? targetHeight / size.y : 1;
+    root.scale.setScalar(scaleFactor);
+
+    root.updateMatrixWorld(true);
+    const scaledBox = new THREE.Box3().setFromObject(root);
+    const center = new THREE.Vector3();
+    scaledBox.getCenter(center);
+    root.position.x -= center.x;
+    root.position.z -= center.z;
+    root.position.y -= scaledBox.min.y;
+
+    root.traverse((obj) => {
+      if (obj.isMesh) {
+        if (obj.material) {
+          obj.material = Array.isArray(obj.material)
+            ? obj.material.map((m) => m.clone())
+            : obj.material.clone();
+        }
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+
+    applyAvatarStyle(root, avatarConfig);
+
+    return {
+      model: root,
+      animations: gltf.animations || [],
+    };
+  };
+
+  if (cachedCharacterGltf) {
+    return Promise.resolve(buildInstance(cachedCharacterGltf));
+  }
+
   return new Promise((resolve, reject) => {
     sharedLoader.load(
       MODEL_URL,
       (gltf) => {
-        const root = gltf.scene;
-        const box = new THREE.Box3().setFromObject(root);
-        const size = new THREE.Vector3();
-        box.getSize(size);
-
-        const targetHeight = 2.2 * (avatarConfig.scale || 1);
-        const scaleFactor = size.y > 0 ? targetHeight / size.y : 1;
-        root.scale.setScalar(scaleFactor);
-
-        // Recompute bounds after scaling so feet rest at y = 0 and centered on X/Z
-        root.updateMatrixWorld(true);
-        const scaledBox = new THREE.Box3().setFromObject(root);
-        const center = new THREE.Vector3();
-        scaledBox.getCenter(center);
-        root.position.x -= center.x;
-        root.position.z -= center.z;
-        root.position.y -= scaledBox.min.y;
-
-        applyAvatarStyle(root, avatarConfig);
-
-        root.traverse((obj) => {
-          if (obj.isMesh) {
-            obj.castShadow = true;
-            obj.receiveShadow = true;
-          }
-        });
-
-        resolve({
-          model: root,
-          animations: gltf.animations || [],
-        });
+        cachedCharacterGltf = gltf;
+        resolve(buildInstance(gltf));
       },
       undefined,
       (err) => reject(err)

@@ -186,27 +186,40 @@
         </form>
       </div>
 
-      <!-- Bottom-left: Menu, LV 3000, Health, Energy -->
+      <!-- Active Quest Box (top-center) -->
+      <div id="hud-quest-box" class="hud-quest-box hidden">
+        <div class="quest-box-title" id="quest-box-title">Quest</div>
+        <div class="quest-box-target" id="quest-box-target">Defeat: 0 / 5</div>
+        <div class="quest-box-rewards" id="quest-box-rewards">Reward: 0 XP &bull; 0 Coins</div>
+      </div>
+
+      <!-- Interact with Quest NPC prompt -->
+      <button id="btn-npc-interact" class="npc-interact-prompt hidden" type="button">
+        [E] Talk to Captain Morgan (Quests)
+      </button>
+
+      <!-- Bottom-left: Menu, LV 0, Health, Energy -->
       <div class="hud-bottom-left">
         <button id="btn-hud-menu" class="hud-menu-btn" type="button">Menu</button>
 
         <div class="hud-level-row">
           <span class="lv-prefix">LV</span>
-          <span id="hud-level-val" class="lv-number">3000</span>
+          <span id="hud-level-val" class="lv-number">0</span>
           <span id="hud-role-tag" class="hud-role-tag">Thief</span>
         </div>
         <div class="hud-xp-track">
-          <div id="hud-xp-fill" class="hud-xp-fill" style="width: 42%"></div>
+          <div id="hud-xp-fill" class="hud-xp-fill" style="width: 0%"></div>
         </div>
+        <div id="hud-xp-text" class="hud-xp-text">XP: 0 / 100 &bull; Coins: 0</div>
 
         <div class="hud-stat-bar health-bar">
           <div id="hud-health-fill" class="stat-fill health-fill" style="width: 100%"></div>
-          <span class="stat-label">Health</span>
+          <span id="hud-health-label" class="stat-label">Health 130/130</span>
         </div>
 
         <div class="hud-stat-bar energy-bar">
           <div id="hud-energy-fill" class="stat-fill energy-fill" style="width: 100%"></div>
-          <span class="stat-label">Energy</span>
+          <span id="hud-energy-label" class="stat-label">Energy 117/117</span>
         </div>
       </div>
 
@@ -217,7 +230,7 @@
           <strong id="hud-fruit-count">0</strong>
         </div>
         <div class="controls-hint">
-          WASD Move &bull; Space Jump &bull; Shift Sprint &bull; Drag Orbit &bull; T Chat
+          WASD Move &bull; F/Click Attack &bull; E Quest NPC &bull; Space Jump &bull; Shift Sprint &bull; T Chat
         </div>
       </div>
     </section>
@@ -365,6 +378,47 @@
           <button id="btn-confirm-yes" class="btn-danger full-width" type="button">Yes</button>
           <button id="btn-confirm-cancel" class="btn-secondary full-width" type="button">Cancel</button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL: MENU OPTIONS (Stats) -->
+    <div id="modal-player-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card compact">
+        <div class="modal-header">
+          <h2>Menu</h2>
+          <button class="modal-close" data-close-modal="modal-player-menu" type="button">&times;</button>
+        </div>
+        <div class="menu-actions">
+          <button id="btn-open-stats" class="btn-primary full-width" type="button">Stats</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: STATS PANEL (Melee, Defense, Sword, Fruit) -->
+    <div id="modal-stats" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Character Stats</h2>
+          <button class="modal-close" data-close-modal="modal-stats" type="button">&times;</button>
+        </div>
+        <div class="stats-summary-row">
+          <span>Available Points: <strong id="stats-points-val">0</strong></span>
+          <span>Coins: <strong id="stats-coins-val">0</strong></span>
+        </div>
+        <div id="stats-derived-summary" class="stats-derived-summary"></div>
+        <div id="stats-list" class="stats-list"></div>
+      </div>
+    </div>
+
+    <!-- MODAL: QUEST GIVER NPC -->
+    <div id="modal-quest" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2>Captain Morgan — Pirate Quests</h2>
+          <button class="modal-close" data-close-modal="modal-quest" type="button">&times;</button>
+        </div>
+        <p class="modal-subtitle">Select a task to earn XP, Coins, and Stat Points:</p>
+        <div id="quest-list" class="quest-list"></div>
       </div>
     </div>
 

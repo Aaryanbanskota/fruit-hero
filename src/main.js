@@ -11,6 +11,7 @@ import {
 } from './serverManager.js';
 import { AvatarPreviewStage } from './avatarPreview.js';
 import { IslandWorld } from './islandWorld.js';
+import { PlayerProgression, QUEST_TEMPLATES } from './rpgSystem.js';
 import { playClickSound } from './sound.js';
 
 const state = {
@@ -23,6 +24,8 @@ const state = {
   previewStage: null,
   islandWorld: null,
   serverChannel: null,
+  progression: new PlayerProgression(),
+  nearQuestNpc: false,
 };
 
 // DOM references
@@ -129,6 +132,117 @@ function closeAllModals() {
   closeModal(modalAvatar);
   closeModal(modalGameMenu);
   closeModal(modalHomeConfirm);
+  closeModal(document.getElementById('modal-player-menu'));
+  closeModal(document.getElementById('modal-stats'));
+  closeModal(document.getElementById('modal-quest'));
+}
+
+function updateQuestBoxUI() {
+  const box = document.getElementById('hud-quest-box');
+  const q = state.progression.activeQuest;
+  if (!q) {
+    box.classList.add('hidden');
+    return;
+  }
+  box.classList.remove('hidden');
+  document.getElementById('quest-box-title').textContent = q.title;
+  document.getElementById('quest-box-target').textContent = `Defeat ${q.targetName}: ${q.progress} / ${q.requiredCount}`;
+  document.getElementById('quest-box-rewards').textContent = `Reward: +${q.rewardXp} XP • +${q.rewardCoins} Coins`;
+}
+
+function renderStatsModal() {
+  const p = state.progression;
+  const derived = p.getDerived();
+  document.getElementById('stats-points-val').textContent = String(p.statPoints);
+  document.getElementById('stats-coins-val').textContent = String(p.coins);
+  document.getElementById('stats-derived-summary').textContent =
+    `Max Health: ${derived.maxHealth} • Max Energy: ${derived.maxEnergy} • Defense: ${derived.defense} • Attack DMG: ${derived.attackDamage}`;
+
+  const rows = [
+    { key: 'melee', name: 'Melee', desc: '+12 Max Health, +2 Defense, +5 Max Energy, +4 Melee DMG' },
+    { key: 'defense', name: 'Defense', desc: '+18 Max Health, +4 Defense, +8 Max Energy' },
+    { key: 'sword', name: 'Sword', desc: '+5 Sword DMG' },
+    { key: 'fruit', name: 'Fruit', desc: '+6 Fruit DMG, +4 Max Energy' },
+  ];
+
+  const list = document.getElementById('stats-list');
+  list.innerHTML = '';
+  rows.forEach((r) => {
+    const row = document.createElement('div');
+    row.className = 'stat-row';
+
+    const info = document.createElement('div');
+    info.className = 'stat-row-info';
+
+    const title = document.createElement('div');
+    title.className = 'stat-row-name';
+    title.textContent = `${r.name}: Lv ${p.stats[r.key]}`;
+
+    const sub = document.createElement('div');
+    sub.className = 'stat-row-sub';
+    sub.textContent = r.desc;
+
+    info.appendChild(title);
+    info.appendChild(sub);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-primary';
+    btn.textContent = '+1';
+    btn.disabled = p.statPoints <= 0;
+    btn.addEventListener('click', () => {
+      if (p.allocateStat(r.key)) {
+        if (state.islandWorld) state.islandWorld.syncDerivedCaps();
+        renderStatsModal();
+      }
+    });
+
+    row.appendChild(info);
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+}
+
+function openQuestModal() {
+  const list = document.getElementById('quest-list');
+  list.innerHTML = '';
+  QUEST_TEMPLATES.forEach((q) => {
+    const card = document.createElement('div');
+    card.className = 'quest-option';
+
+    const info = document.createElement('div');
+    info.className = 'quest-option-info';
+
+    const title = document.createElement('div');
+    title.className = 'quest-option-title';
+    title.textContent = `${q.title} (Lv ${q.minLevel}+)`;
+
+    const sub = document.createElement('div');
+    sub.className = 'quest-option-sub';
+    sub.textContent = `Defeat ${q.requiredCount}x ${q.targetName} • Reward: +${q.rewardXp} XP, +${q.rewardCoins} Coins`;
+
+    info.appendChild(title);
+    info.appendChild(sub);
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-primary';
+    const isActive = state.progression.activeQuest && state.progression.activeQuest.id === q.id;
+    const locked = state.progression.level < q.minLevel;
+    btn.textContent = isActive ? 'Active' : locked ? `Lv ${q.minLevel}` : 'Accept';
+    btn.disabled = isActive || locked;
+    btn.addEventListener('click', () => {
+      state.progression.acceptQuest(q.id);
+      updateQuestBoxUI();
+      closeModal(document.getElementById('modal-quest'));
+      appendChatMessage('system', `Accepted Quest: ${q.title} (Defeat ${q.requiredCount}x ${q.targetName})`);
+    });
+
+    card.appendChild(info);
+    card.appendChild(btn);
+    list.appendChild(card);
+  });
+  openModal(document.getElementById('modal-quest'));
 }
 
 function goToRoleSelection(server) {
@@ -177,20 +291,50 @@ function enterIsland(role) {
 
   const host = document.getElementById('island-canvas-container');
   const minimap = document.getElementById('hud-minimap');
+  state.nearQuestNpc = false;
+  document.getElementById('btn-npc-interact').classList.add('hidden');
+  updateQuestBoxUI();
+
   state.islandWorld = new IslandWorld(host, minimap, {
     avatar: state.avatar,
     role,
+    progression: state.progression,
     onReady: () => {
       loadingOverlay.classList.add('hidden');
+    },
+    onNearQuestNpc: (isNear) => {
+      state.nearQuestNpc = isNear;
+      document.getElementById('btn-npc-interact').classList.toggle('hidden', !isNear);
+    },
+    onEnemyDefeat: (enemyType, enemyName) => {
+      const res = state.progression.recordEnemyDefeat(enemyType);
+      appendChatMessage('system', `Defeated ${enemyName}!`);
+      if (res && res.completed) {
+        appendChatMessage(
+          'system',
+          `Quest Complete: ${res.quest.title}! +${res.quest.rewardXp} XP, +${res.quest.rewardCoins} Coins!`
+        );
+        if (res.levelsGained > 0) {
+          appendChatMessage(
+            'system',
+            `LEVEL UP! You are now Level ${state.progression.level} (+${res.levelsGained * 3} Stat Points)!`
+          );
+        }
+      }
+      updateQuestBoxUI();
+      if (state.islandWorld) state.islandWorld.syncDerivedCaps();
     },
     onFruitCollect: (count) => {
       hudFruitCount.textContent = String(count);
     },
-    onStatsChange: ({ health, energy, level, xpPercent }) => {
-      hudHealthFill.style.width = `${Math.max(0, Math.min(100, health))}%`;
-      hudEnergyFill.style.width = `${Math.max(0, Math.min(100, energy))}%`;
+    onStatsChange: ({ health, maxHealth, energy, maxEnergy, level, xp, xpToNext, coins }) => {
+      hudHealthFill.style.width = `${Math.max(0, Math.min(100, (health / maxHealth) * 100))}%`;
+      hudEnergyFill.style.width = `${Math.max(0, Math.min(100, (energy / maxEnergy) * 100))}%`;
+      document.getElementById('hud-health-label').textContent = `Health ${Math.round(health)}/${maxHealth}`;
+      document.getElementById('hud-energy-label').textContent = `Energy ${Math.round(energy)}/${maxEnergy}`;
       hudLevelVal.textContent = String(level);
-      hudXpFill.style.width = `${Math.max(0, Math.min(100, xpPercent))}%`;
+      hudXpFill.style.width = `${Math.max(0, Math.min(100, (xp / xpToNext) * 100))}%`;
+      document.getElementById('hud-xp-text').textContent = `XP: ${xp} / ${xpToNext} • Coins: ${coins}`;
     },
   });
 }
@@ -522,8 +666,18 @@ function openGameMenu() {
   openModal(modalGameMenu);
 }
 
-// Menu button is reserved for a different purpose — currently left blank
-document.getElementById('btn-hud-menu').addEventListener('click', () => {});
+// Menu button opens Menu Options (Stats)
+document.getElementById('btn-hud-menu').addEventListener('click', () => {
+  openModal(document.getElementById('modal-player-menu'));
+});
+
+document.getElementById('btn-open-stats').addEventListener('click', () => {
+  closeModal(document.getElementById('modal-player-menu'));
+  renderStatsModal();
+  openModal(document.getElementById('modal-stats'));
+});
+
+document.getElementById('btn-npc-interact').addEventListener('click', openQuestModal);
 
 document.getElementById('btn-menu-home').addEventListener('click', () => {
   menuInfoBox.classList.add('hidden');
@@ -583,6 +737,12 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       document.getElementById('btn-menu-leave').click();
     }
+    return;
+  }
+
+  if (e.code === 'KeyE' && state.nearQuestNpc) {
+    e.preventDefault();
+    openQuestModal();
     return;
   }
 
