@@ -4,10 +4,10 @@ import { preloadPirateAssets, instantiateProp } from './pirateAssets.js';
 import { ENEMY_ARCHETYPES } from './rpgSystem.js';
 import { playClickSound, playCollectSound, playRespawnSound } from './sound.js';
 
-const ISLAND_RADIUS = 46;
-export const SPAWN_POINT = { x: 0, y: 0, z: 2.5 };
-const QUEST_NPC_POS = { x: 0, z: -4.2 };
-const RENDER_DISTANCE = 52;
+const ISLAND_RADIUS = 105;
+export const SPAWN_POINT = { x: 0, y: 0, z: 4 };
+const QUEST_NPC_POS = { x: 0, z: -6 };
+const RENDER_DISTANCE = 95;
 
 export class IslandWorld {
   constructor(container, minimapCanvas, options = {}) {
@@ -57,9 +57,11 @@ export class IslandWorld {
     this.chests = [];
     this.trees = [];
     this.colliders = [];
+    this.boxColliders = [];
     this.cullableProps = [];
     this.enemies = [];
-    this.islandMeshes = [];
+    this.groundMeshes = [];
+    this.waterY = -0.35;
     this.groundRaycaster = new THREE.Raycaster();
     this.rayOrigin = new THREE.Vector3();
     this.rayDown = new THREE.Vector3(0, -1, 0);
@@ -84,7 +86,7 @@ export class IslandWorld {
     this.scene.background = new THREE.Color(0x6eb5e5);
     this.scene.fog = new THREE.FogExp2(0x88c8f2, 0.0075);
 
-    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 165);
+    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 280);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -120,23 +122,20 @@ export class IslandWorld {
   }
 
   /**
-   * Raycasts downward against starter_pirates_island_blox_fruit.glb meshes
-   * so shoes, NPCs, enemies, and chests sit accurately on the island surface.
+   * Raycasts downward ONLY against walkable ground meshes (Island / PORT)
+   * so fences, houses, and roofs never teleport the player upward.
    */
   _getGroundHeight(x, z, force = false) {
-    if (this.islandMeshes.length === 0) return 0.2;
+    if (this.groundMeshes.length === 0) return 0.5;
     if (!force && Math.abs(x - this.lastGroundX) < 0.05 && Math.abs(z - this.lastGroundZ) < 0.05) {
       return this.cachedGroundY;
     }
-    this.rayOrigin.set(x, 22, z);
+    this.rayOrigin.set(x, 60, z);
     this.groundRaycaster.set(this.rayOrigin, this.rayDown);
-    const hits = this.groundRaycaster.intersectObjects(this.islandMeshes, false);
-    let y = 0.2;
-    for (const h of hits) {
-      if (h.point.y <= 10.5 && h.point.y >= -2.0) {
-        y = h.point.y;
-        break;
-      }
+    const hits = this.groundRaycaster.intersectObjects(this.groundMeshes, false);
+    let y = this.cachedGroundY;
+    if (hits.length > 0) {
+      y = hits[0].point.y;
     }
     if (!force) {
       this.lastGroundX = x;
@@ -146,9 +145,29 @@ export class IslandWorld {
     return y;
   }
 
+  /**
+   * Finds a guaranteed on-land point (above water) by raycasting groundMeshes
+   * and stepping inward toward (0,0) if the target coordinate is in the sea.
+   */
+  _findSafeLandPoint(targetX, targetZ) {
+    for (let step = 0; step <= 10; step++) {
+      const t = 1 - step * 0.1;
+      const x = targetX * t;
+      const z = targetZ * t;
+      this.rayOrigin.set(x, 60, z);
+      this.groundRaycaster.set(this.rayOrigin, this.rayDown);
+      const hits = this.groundRaycaster.intersectObjects(this.groundMeshes, false);
+      if (hits.length > 0 && hits[0].point.y > this.waterY + 0.25) {
+        return { x, y: hits[0].point.y, z };
+      }
+    }
+    const fallbackY = this._getGroundHeight(0, 0, true);
+    return { x: 0, y: fallbackY, z: 0 };
+  }
+
   _buildOceanBackdrop() {
     const ocean = new THREE.Mesh(
-      new THREE.CircleGeometry(200, 36),
+      new THREE.CircleGeometry(360, 36),
       new THREE.MeshBasicMaterial({ color: 0x0b5d7a })
     );
     ocean.rotation.x = -Math.PI / 2;
@@ -163,37 +182,61 @@ export class IslandWorld {
     const size = new THREE.Vector3();
     box.getSize(size);
     const maxSpan = Math.max(size.x, size.z) || 1;
-    const scale = 104 / maxSpan;
+    // Scale island up to 220m span so character is naturally proportioned to houses & fences
+    const scale = 220 / maxSpan;
     island.scale.setScalar(scale);
 
     island.updateMatrixWorld(true);
     const scaledBox = new THREE.Box3().setFromObject(island);
     const center = new THREE.Vector3();
     scaledBox.getCenter(center);
-    island.position.set(-center.x, -scaledBox.min.y - 0.3, -center.z);
+    island.position.set(-center.x, -scaledBox.min.y - 0.5, -center.z);
     island.updateMatrixWorld(true);
 
+    const obstaclePrefixes = ['house', 'mill', 'fence', 'tree', 'mast', 'shops', 'quests', 'cube', 'cylinder'];
+
     island.traverse((obj) => {
+      const name = (obj.name || '').toLowerCase();
+
       if (obj.isMesh) {
         obj.castShadow = false;
         obj.receiveShadow = false;
-        this.islandMeshes.push(obj);
+        if (name.includes('water')) {
+          this.waterY = new THREE.Box3().setFromObject(obj).max.y;
+          return;
+        }
+        // Only Island ground and PORT dock are walkable surfaces
+        if (name.startsWith('island') || name.startsWith('port')) {
+          this.groundMeshes.push(obj);
+          return;
+        }
+      }
+
+      // Build AABB hitboxes for houses, fences, mills, trees, and props
+      const isObstacleGroup = obstaclePrefixes.some((p) => name.startsWith(p));
+      if (isObstacleGroup && !name.includes('material')) {
+        const b = new THREE.Box3().setFromObject(obj);
+        const w = b.max.x - b.min.x;
+        const d = b.max.z - b.min.z;
+        const h = b.max.y - b.min.y;
+        if (h > 0.45 && w > 0.25 && d > 0.25 && w < 45 && d < 45) {
+          this.boxColliders.push({
+            minX: b.min.x,
+            maxX: b.max.x,
+            minZ: b.min.z,
+            maxZ: b.max.z,
+          });
+        }
       }
     });
 
     this.scene.add(island);
 
-    // Place Spawn Point ring right on the island surface
-    const spawnY = this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z, true);
-    this.playerGroup.position.set(SPAWN_POINT.x, spawnY, SPAWN_POINT.z);
-
-    const spawnPad = new THREE.Mesh(
-      new THREE.RingGeometry(1.4, 1.85, 24),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
-    );
-    spawnPad.rotation.x = -Math.PI / 2;
-    spawnPad.position.set(SPAWN_POINT.x, spawnY + 0.04, SPAWN_POINT.z);
-    this.scene.add(spawnPad);
+    // Position player cleanly on island land at Spawn Point (no blue ring!)
+    const spawnPt = this._findSafeLandPoint(SPAWN_POINT.x, SPAWN_POINT.z);
+    SPAWN_POINT.x = spawnPt.x;
+    SPAWN_POINT.z = spawnPt.z;
+    this.playerGroup.position.set(spawnPt.x, spawnPt.y, spawnPt.z);
   }
 
   async _loadAllWorldAssets() {
@@ -243,27 +286,27 @@ export class IslandWorld {
   }
 
   _spawnTreasureChests(assets) {
-    // Collectible Treasure Chests placed across starter_pirates_island_blox_fruit.glb
+    // Collectible Treasure Chests guaranteed to spawn on solid island land
     const chestCoords = [
-      [-8, -6, 0.4],
-      [8, -6, -0.4],
-      [-26, 4, 1.2],
-      [26, 4, -1.2],
-      [0, -22, 0],
-      [0, 24, Math.PI],
+      [-12, -8, 0.4],
+      [12, -8, -0.4],
+      [-28, 8, 1.2],
+      [28, 8, -1.2],
+      [-14, 24, 0],
+      [14, -24, Math.PI],
     ];
-    chestCoords.forEach(([x, z, rotY]) => {
-      const mesh = instantiateProp(assets.chest, 1.15, rotY) || new THREE.Mesh(
+    chestCoords.forEach(([tx, tz, rotY]) => {
+      const pt = this._findSafeLandPoint(tx, tz);
+      const mesh = instantiateProp(assets.chest, 1.25, rotY) || new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.8, 0.8),
         new THREE.MeshLambertMaterial({ color: 0xd97706 })
       );
-      const gy = this._getGroundHeight(x, z, true);
-      mesh.position.set(x, gy, z);
+      mesh.position.set(pt.x, pt.y, pt.z);
       this.scene.add(mesh);
       this.chests.push({
         mesh,
-        x,
-        z,
+        x: pt.x,
+        z: pt.z,
         active: true,
         respawnTimer: 0,
         rewardCoins: 50,
@@ -312,9 +355,12 @@ export class IslandWorld {
     const { model } = await loadCharacterModel({ tint: '#38bdf8', scale: 1.05 });
     if (this.disposed) return;
 
+    const pt = this._findSafeLandPoint(QUEST_NPC_POS.x, QUEST_NPC_POS.z);
+    QUEST_NPC_POS.x = pt.x;
+    QUEST_NPC_POS.z = pt.z;
+
     const group = new THREE.Group();
-    const y = this._getGroundHeight(QUEST_NPC_POS.x, QUEST_NPC_POS.z);
-    group.position.set(QUEST_NPC_POS.x, y, QUEST_NPC_POS.z);
+    group.position.set(pt.x, pt.y, pt.z);
     group.rotation.y = Math.atan2(SPAWN_POINT.x - QUEST_NPC_POS.x, SPAWN_POINT.z - QUEST_NPC_POS.z);
     group.add(model);
     group.updateMatrixWorld(true);
@@ -358,13 +404,13 @@ export class IslandWorld {
     await Promise.all(tasks);
   }
 
-  async _createEnemy(arch, x, z) {
+  async _createEnemy(arch, tx, tz) {
     const { model } = await loadCharacterModel({ tint: arch.tint, scale: 1.0 });
     if (this.disposed) return;
 
+    const pt = this._findSafeLandPoint(tx, tz);
     const group = new THREE.Group();
-    const y = this._getGroundHeight(x, z);
-    group.position.set(x, y, z);
+    group.position.set(pt.x, pt.y, pt.z);
     group.add(model);
     group.updateMatrixWorld(true);
     const bones = this._setupRigBones(model);
@@ -400,8 +446,8 @@ export class IslandWorld {
       maxHp: arch.maxHp,
       hp: arch.maxHp,
       damage: arch.damage,
-      spawnX: x,
-      spawnZ: z,
+      spawnX: pt.x,
+      spawnZ: pt.z,
       group,
       bones,
       barBg,
@@ -764,7 +810,7 @@ export class IslandWorld {
         this.playerGroup.position.z *= maxR / r;
       }
 
-      const playerRadius = 0.45;
+      const playerRadius = 0.5;
       for (const c of this.colliders) {
         const dx = this.playerGroup.position.x - c.x;
         const dz = this.playerGroup.position.z - c.z;
@@ -773,6 +819,33 @@ export class IslandWorld {
         if (dist < minDist && dist > 0.0001) {
           this.playerGroup.position.x = c.x + (dx / dist) * minDist;
           this.playerGroup.position.z = c.z + (dz / dist) * minDist;
+        }
+      }
+
+      // Resolve AABB hitboxes for houses, fences, mills, trees, and props
+      for (const b of this.boxColliders) {
+        const closestX = Math.max(b.minX, Math.min(this.playerGroup.position.x, b.maxX));
+        const closestZ = Math.max(b.minZ, Math.min(this.playerGroup.position.z, b.maxZ));
+        const dx = this.playerGroup.position.x - closestX;
+        const dz = this.playerGroup.position.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+        if (distSq < playerRadius * playerRadius) {
+          if (distSq > 0.00001) {
+            const dist = Math.sqrt(distSq);
+            this.playerGroup.position.x = closestX + (dx / dist) * playerRadius;
+            this.playerGroup.position.z = closestZ + (dz / dist) * playerRadius;
+          } else {
+            // Inside box fallback: push out along shallowest edge
+            const dLeft = Math.abs(this.playerGroup.position.x - b.minX);
+            const dRight = Math.abs(b.maxX - this.playerGroup.position.x);
+            const dTop = Math.abs(this.playerGroup.position.z - b.minZ);
+            const dBot = Math.abs(b.maxZ - this.playerGroup.position.z);
+            const m = Math.min(dLeft, dRight, dTop, dBot);
+            if (m === dLeft) this.playerGroup.position.x = b.minX - playerRadius;
+            else if (m === dRight) this.playerGroup.position.x = b.maxX + playerRadius;
+            else if (m === dTop) this.playerGroup.position.z = b.minZ - playerRadius;
+            else this.playerGroup.position.z = b.maxZ + playerRadius;
+          }
         }
       }
     }
