@@ -257,6 +257,17 @@ function openQuestModal() {
   openModal(document.getElementById('modal-quest'));
 }
 
+function showLevelUpBanner(newLevel) {
+  const banner = document.getElementById('hud-levelup-banner');
+  document.getElementById('levelup-sub').textContent = `Level ${newLevel.toLocaleString()}`;
+  banner.classList.remove('hidden');
+  banner.style.animation = 'none';
+  void banner.offsetWidth;
+  banner.style.animation = '';
+  clearTimeout(showLevelUpBanner._t);
+  showLevelUpBanner._t = setTimeout(() => banner.classList.add('hidden'), 1400);
+}
+
 function goToRoleSelection(server) {
   state.pendingServer = server;
   const label = server.isPublic
@@ -316,20 +327,24 @@ function enterIsland(role) {
       state.nearQuestNpc = isNear;
       document.getElementById('btn-npc-interact').classList.toggle('hidden', !isNear);
     },
+    onLevelUp: (newLevel) => {
+      showLevelUpBanner(newLevel);
+    },
     onEnemyDefeat: (enemyType, enemyName) => {
       const res = state.progression.recordEnemyDefeat(enemyType);
       appendChatMessage('system', `Defeated ${enemyName}!`);
       if (res && res.completed) {
         appendChatMessage(
           'system',
-          `Quest Complete: ${res.quest.title}! +${res.quest.rewardXp} XP, +${res.quest.rewardCoins} Coins!`
+          `Quest Complete: ${res.quest.title}! +${res.quest.rewardXp} XP, +$${res.quest.rewardCoins} Coins!`
         );
-        if (res.levelsGained > 0) {
-          appendChatMessage(
-            'system',
-            `LEVEL UP! You are now Level ${state.progression.level} (+${res.levelsGained * 3} Stat Points)!`
-          );
-        }
+      }
+      if (res && res.levelsGained > 0) {
+        appendChatMessage(
+          'system',
+          `LEVEL UP! You are now Level ${state.progression.level} (+${res.levelsGained * 3} Stat Points)!`
+        );
+        if (state.islandWorld) state.islandWorld.triggerLevelUpEffect(state.progression.level);
       }
       updateQuestBoxUI();
       if (state.islandWorld) state.islandWorld.syncDerivedCaps();
@@ -691,7 +706,10 @@ function handleAdminCommand(text) {
     if (val > prevLevel) {
       state.progression.statPoints += (val - prevLevel) * 3;
     }
-    if (state.islandWorld) state.islandWorld.syncDerivedCaps();
+    if (state.islandWorld) {
+      state.islandWorld.syncDerivedCaps();
+      state.islandWorld.triggerLevelUpEffect(val);
+    }
     appendChatMessage('system', `[ADMIN] Level set to ${val.toLocaleString()}!`);
     return;
   }

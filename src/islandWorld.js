@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { loadCharacterModel } from './avatarPreview.js';
 import { preloadPirateAssets, instantiateProp } from './pirateAssets.js';
 import { ENEMY_ARCHETYPES } from './rpgSystem.js';
-import { playClickSound, playCollectSound, playRespawnSound } from './sound.js';
+import { playClickSound, playCollectSound, playLevelUpSound, playRespawnSound } from './sound.js';
 
-const ISLAND_RADIUS = 105;
-export const SPAWN_POINT = { x: 0, y: 0, z: 4 };
-const QUEST_NPC_POS = { x: 0, z: -6 };
-const RENDER_DISTANCE = 95;
+const ISLAND_RADIUS = 200;
+export const SPAWN_POINT = { x: 0, y: 0, z: 6 };
+const QUEST_NPC_POS = { x: 0, z: -10 };
+const RENDER_DISTANCE = 150;
 
 export class IslandWorld {
   constructor(container, minimapCanvas, options = {}) {
@@ -21,6 +21,7 @@ export class IslandWorld {
     this.onChestCollect = options.onChestCollect || (() => {});
     this.onNearQuestNpc = options.onNearQuestNpc || (() => {});
     this.onEnemyDefeat = options.onEnemyDefeat || (() => {});
+    this.onLevelUp = options.onLevelUp || (() => {});
     this.onReady = options.onReady || (() => {});
 
     this.disposed = false;
@@ -34,20 +35,29 @@ export class IslandWorld {
     this.lastPointer = { x: 0, y: 0 };
     this.playerYaw = 0;
     this.cameraPitch = 0.34;
-    this.cameraDist = 6.5;
+    this.cameraDist = 7.0;
 
     this.playerGroup = new THREE.Group();
     this.playerModel = null;
     this.bones = null;
     this.velocityY = 0;
     this.isGrounded = true;
+    this.jumpsRemaining = 2;
+    this.doubleJumpSpinTimer = 0;
+
     this.isDead = false;
     this.deathTimer = 0;
     this.combatSelected = false;
-    this.sprintToggled = false;
     this.attackCooldown = 0;
     this.attackSwingTimer = 0;
+    this.playerHitTimer = 0;
     this.punchHand = 0;
+
+    // 2-charge Q sprint burst system (uses 20 Energy per burst)
+    this.sprintCharges = 2;
+    this.sprintBurstTimer = 0;
+    this.sprintRechargeTimer = 0;
+
     this.wasNearQuestNpc = false;
 
     const derived = this.progression.getDerived();
@@ -55,21 +65,24 @@ export class IslandWorld {
     this.energy = derived.maxEnergy;
 
     this.chests = [];
-    this.trees = [];
     this.colliders = [];
     this.boxColliders = [];
+    this.houseBoxes = [];
     this.cullableProps = [];
     this.enemies = [];
     this.groundMeshes = [];
-    this.waterY = -0.35;
+    this.waterY = -0.5;
     this.groundRaycaster = new THREE.Raycaster();
     this.rayOrigin = new THREE.Vector3();
     this.rayDown = new THREE.Vector3(0, -1, 0);
     this.lastGroundX = Infinity;
     this.lastGroundZ = Infinity;
-    this.cachedGroundY = 0.2;
+    this.cachedGroundY = 0.5;
+
     this.questNpcGroup = null;
     this.questMarker = null;
+    this.levelUpRing = null;
+    this.levelUpAnimTimer = 0;
 
     this._initScene();
     this._buildOceanBackdrop();
@@ -84,9 +97,9 @@ export class IslandWorld {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x6eb5e5);
-    this.scene.fog = new THREE.FogExp2(0x88c8f2, 0.0075);
+    this.scene.fog = new THREE.FogExp2(0x88c8f2, 0.0035);
 
-    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 280);
+    this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 520);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -102,7 +115,7 @@ export class IslandWorld {
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight(0xfff0cc, 1.55);
-    sun.position.set(30, 46, 22);
+    sun.position.set(60, 90, 45);
     this.scene.add(sun);
 
     const shadowDisc = new THREE.Mesh(
@@ -113,24 +126,26 @@ export class IslandWorld {
     shadowDisc.position.y = 0.02;
     this.playerGroup.add(shadowDisc);
 
-    this.scene.add(this.playerGroup);
-    this.playerGroup.position.set(
-      SPAWN_POINT.x,
-      this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z),
-      SPAWN_POINT.z
+    // 3D Level-up golden ring effect
+    this.levelUpRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.45, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0 })
     );
+    this.levelUpRing.rotation.x = -Math.PI / 2;
+    this.levelUpRing.position.y = 0.15;
+    this.levelUpRing.visible = false;
+    this.playerGroup.add(this.levelUpRing);
+
+    this.scene.add(this.playerGroup);
+    this.playerGroup.position.set(SPAWN_POINT.x, 0.5, SPAWN_POINT.z);
   }
 
-  /**
-   * Raycasts downward ONLY against walkable ground meshes (Island / PORT)
-   * so fences, houses, and roofs never teleport the player upward.
-   */
   _getGroundHeight(x, z, force = false) {
     if (this.groundMeshes.length === 0) return 0.5;
     if (!force && Math.abs(x - this.lastGroundX) < 0.05 && Math.abs(z - this.lastGroundZ) < 0.05) {
       return this.cachedGroundY;
     }
-    this.rayOrigin.set(x, 60, z);
+    this.rayOrigin.set(x, 100, z);
     this.groundRaycaster.set(this.rayOrigin, this.rayDown);
     const hits = this.groundRaycaster.intersectObjects(this.groundMeshes, false);
     let y = this.cachedGroundY;
@@ -145,20 +160,30 @@ export class IslandWorld {
     return y;
   }
 
+  _isInsideBoxCollider(x, z, margin = 0.8) {
+    for (const b of this.boxColliders) {
+      if (x >= b.minX - margin && x <= b.maxX + margin && z >= b.minZ - margin && z <= b.maxZ + margin) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
-   * Finds a guaranteed on-land point (above water) by raycasting groundMeshes
-   * and stepping inward toward (0,0) if the target coordinate is in the sea.
+   * Finds a guaranteed on-land point (above water) and optionally outside obstacles.
    */
-  _findSafeLandPoint(targetX, targetZ) {
-    for (let step = 0; step <= 10; step++) {
-      const t = 1 - step * 0.1;
+  _findSafeLandPoint(targetX, targetZ, avoidObstacles = true) {
+    for (let step = 0; step <= 16; step++) {
+      const t = 1 - step * 0.06;
       const x = targetX * t;
       const z = targetZ * t;
-      this.rayOrigin.set(x, 60, z);
+      this.rayOrigin.set(x, 100, z);
       this.groundRaycaster.set(this.rayOrigin, this.rayDown);
       const hits = this.groundRaycaster.intersectObjects(this.groundMeshes, false);
-      if (hits.length > 0 && hits[0].point.y > this.waterY + 0.25) {
-        return { x, y: hits[0].point.y, z };
+      if (hits.length > 0 && hits[0].point.y > this.waterY + 0.35) {
+        if (!avoidObstacles || !this._isInsideBoxCollider(x, z, 0.9)) {
+          return { x, y: hits[0].point.y, z };
+        }
       }
     }
     const fallbackY = this._getGroundHeight(0, 0, true);
@@ -167,11 +192,11 @@ export class IslandWorld {
 
   _buildOceanBackdrop() {
     const ocean = new THREE.Mesh(
-      new THREE.CircleGeometry(360, 36),
+      new THREE.CircleGeometry(650, 36),
       new THREE.MeshBasicMaterial({ color: 0x0b5d7a })
     );
     ocean.rotation.x = -Math.PI / 2;
-    ocean.position.y = -0.35;
+    ocean.position.y = -0.6;
     this.scene.add(ocean);
   }
 
@@ -182,18 +207,19 @@ export class IslandWorld {
     const size = new THREE.Vector3();
     box.getSize(size);
     const maxSpan = Math.max(size.x, size.z) || 1;
-    // Scale island up to 220m span so character is naturally proportioned to houses & fences
-    const scale = 220 / maxSpan;
+    // Scale island up to 420m so houses are ~7-8m tall compared to the 2.2m character
+    const scale = 420 / maxSpan;
     island.scale.setScalar(scale);
 
     island.updateMatrixWorld(true);
     const scaledBox = new THREE.Box3().setFromObject(island);
     const center = new THREE.Vector3();
     scaledBox.getCenter(center);
-    island.position.set(-center.x, -scaledBox.min.y - 0.5, -center.z);
+    island.position.set(-center.x, -scaledBox.min.y - 0.8, -center.z);
     island.updateMatrixWorld(true);
 
-    const obstaclePrefixes = ['house', 'mill', 'fence', 'tree', 'mast', 'shops', 'quests', 'cube', 'cylinder'];
+    // Exclude cube/cylinder road props; only true structures/fences/trees get hitboxes
+    const obstaclePrefixes = ['house', 'mill', 'fence', 'tree', 'mast', 'shops'];
 
     island.traverse((obj) => {
       const name = (obj.name || '').toLowerCase();
@@ -205,35 +231,50 @@ export class IslandWorld {
           this.waterY = new THREE.Box3().setFromObject(obj).max.y;
           return;
         }
-        // Only Island ground and PORT dock are walkable surfaces
         if (name.startsWith('island') || name.startsWith('port')) {
           this.groundMeshes.push(obj);
           return;
         }
       }
 
-      // Build AABB hitboxes for houses, fences, mills, trees, and props
-      const isObstacleGroup = obstaclePrefixes.some((p) => name.startsWith(p));
-      if (isObstacleGroup && !name.includes('material')) {
+      // Detect Quest marker / pad inside the island GLB
+      if (name.startsWith('quests') && !name.includes('material')) {
+        const qb = new THREE.Box3().setFromObject(obj);
+        const qc = new THREE.Vector3();
+        qb.getCenter(qc);
+        QUEST_NPC_POS.x = qc.x;
+        QUEST_NPC_POS.z = qc.z;
+      }
+
+      const isObstacle = obstaclePrefixes.some((p) => name.startsWith(p));
+      if (isObstacle && !name.includes('material')) {
         const b = new THREE.Box3().setFromObject(obj);
         const w = b.max.x - b.min.x;
         const d = b.max.z - b.min.z;
         const h = b.max.y - b.min.y;
-        if (h > 0.45 && w > 0.25 && d > 0.25 && w < 45 && d < 45) {
-          this.boxColliders.push({
-            minX: b.min.x,
-            maxX: b.max.x,
-            minZ: b.min.z,
-            maxZ: b.max.z,
-          });
+        // Shrink AABB slightly (0.35m inset) so roads and walkways stay completely clear
+        const inset = 0.35;
+        if (h > 0.6 && w > 0.8 && d > 0.8 && w < 60 && d < 60) {
+          const collider = {
+            minX: b.min.x + inset,
+            maxX: b.max.x - inset,
+            minZ: b.min.z + inset,
+            maxZ: b.max.z - inset,
+            maxY: b.max.y,
+          };
+          if (collider.minX < collider.maxX && collider.minZ < collider.maxZ) {
+            this.boxColliders.push(collider);
+            if (name.startsWith('house')) {
+              this.houseBoxes.push(collider);
+            }
+          }
         }
       }
     });
 
     this.scene.add(island);
 
-    // Position player cleanly on island land at Spawn Point (no blue ring!)
-    const spawnPt = this._findSafeLandPoint(SPAWN_POINT.x, SPAWN_POINT.z);
+    const spawnPt = this._findSafeLandPoint(SPAWN_POINT.x, SPAWN_POINT.z, true);
     SPAWN_POINT.x = spawnPt.x;
     SPAWN_POINT.z = spawnPt.z;
     this.playerGroup.position.set(spawnPt.x, spawnPt.y, spawnPt.z);
@@ -255,7 +296,7 @@ export class IslandWorld {
       this._applyIdlePose(0);
 
       this._setupCustomIsland(assets.island);
-      this._spawnTreasureChests(assets);
+      this._spawnHiddenChests(assets);
 
       await Promise.all([
         this._spawnQuestNpc(),
@@ -272,31 +313,20 @@ export class IslandWorld {
     }
   }
 
-  _placeProp(template, x, z, height, rotY = 0, colliderRadius = 0, sinkOffset = 0.02) {
-    const obj = instantiateProp(template, height, rotY);
-    if (!obj) return null;
-    const y = this._getGroundHeight(x, z) - sinkOffset;
-    obj.position.set(x, y, z);
-    this.scene.add(obj);
-    this.cullableProps.push(obj);
-    if (colliderRadius > 0) {
-      this.colliders.push({ x, z, radius: colliderRadius });
+  _spawnHiddenChests(assets) {
+    // Hide chests behind houses on solid land
+    const candidates = [];
+    for (const h of this.houseBoxes.slice(0, 6)) {
+      const cx = (h.minX + h.maxX) / 2;
+      const cz = h.minZ - 2.2;
+      candidates.push([cx, cz, Math.PI]);
     }
-    return obj;
-  }
+    if (candidates.length === 0) {
+      candidates.push([-24, -18, 0.4], [24, -18, -0.4], [-36, 16, 1.2], [36, 16, -1.2]);
+    }
 
-  _spawnTreasureChests(assets) {
-    // Collectible Treasure Chests guaranteed to spawn on solid island land
-    const chestCoords = [
-      [-12, -8, 0.4],
-      [12, -8, -0.4],
-      [-28, 8, 1.2],
-      [28, 8, -1.2],
-      [-14, 24, 0],
-      [14, -24, Math.PI],
-    ];
-    chestCoords.forEach(([tx, tz, rotY]) => {
-      const pt = this._findSafeLandPoint(tx, tz);
+    candidates.forEach(([tx, tz, rotY]) => {
+      const pt = this._findSafeLandPoint(tx, tz, false);
       const mesh = instantiateProp(assets.chest, 1.25, rotY) || new THREE.Mesh(
         new THREE.BoxGeometry(1.1, 0.8, 0.8),
         new THREE.MeshLambertMaterial({ color: 0xd97706 })
@@ -309,7 +339,7 @@ export class IslandWorld {
         z: pt.z,
         active: true,
         respawnTimer: 0,
-        rewardCoins: 50,
+        rewardCoins: 75,
       });
     });
   }
@@ -321,7 +351,6 @@ export class IslandWorld {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, 256, 160);
 
-    // ? badge
     ctx.fillStyle = '#0f172a';
     ctx.beginPath();
     ctx.arc(128, 52, 36, 0, Math.PI * 2);
@@ -355,20 +384,19 @@ export class IslandWorld {
     const { model } = await loadCharacterModel({ tint: '#38bdf8', scale: 1.05 });
     if (this.disposed) return;
 
-    const pt = this._findSafeLandPoint(QUEST_NPC_POS.x, QUEST_NPC_POS.z);
+    const pt = this._findSafeLandPoint(QUEST_NPC_POS.x, QUEST_NPC_POS.z, false);
     QUEST_NPC_POS.x = pt.x;
     QUEST_NPC_POS.z = pt.z;
 
     const group = new THREE.Group();
     group.position.set(pt.x, pt.y, pt.z);
-    group.rotation.y = Math.atan2(SPAWN_POINT.x - QUEST_NPC_POS.x, SPAWN_POINT.z - QUEST_NPC_POS.z);
+    group.rotation.y = Math.atan2(SPAWN_POINT.x - pt.x, SPAWN_POINT.z - pt.z);
     group.add(model);
     group.updateMatrixWorld(true);
     const bones = this._setupRigBones(model);
     if (bones.leftArm) bones.leftArm.bone.quaternion.copy(bones.leftArm.rest).multiply(bones.leftArmDown);
     if (bones.rightArm) bones.rightArm.bone.quaternion.copy(bones.rightArm.rest).multiply(bones.rightArmDown);
 
-    // Glowing yellow/cyan ring under Quest Giver (like reference image 4)
     const outerRing = new THREE.Mesh(
       new THREE.RingGeometry(1.55, 1.8, 28),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8, side: THREE.DoubleSide })
@@ -391,7 +419,7 @@ export class IslandWorld {
     this.scene.add(group);
     this.questNpcGroup = group;
     this.questMarker = marker;
-    this.colliders.push({ x: QUEST_NPC_POS.x, z: QUEST_NPC_POS.z, radius: 0.65 });
+    this.colliders.push({ x: pt.x, z: pt.z, radius: 0.65 });
   }
 
   async _spawnEnemies() {
@@ -408,7 +436,7 @@ export class IslandWorld {
     const { model } = await loadCharacterModel({ tint: arch.tint, scale: 1.0 });
     if (this.disposed) return;
 
-    const pt = this._findSafeLandPoint(tx, tz);
+    const pt = this._findSafeLandPoint(tx, tz, true);
     const group = new THREE.Group();
     group.position.set(pt.x, pt.y, pt.z);
     group.add(model);
@@ -455,6 +483,7 @@ export class IslandWorld {
       alive: true,
       respawnTimer: 0,
       attackTimer: 0,
+      hitTimer: 0,
     });
   }
 
@@ -547,6 +576,16 @@ export class IslandWorld {
     this.combatSelected = Boolean(selected);
   }
 
+  triggerLevelUpEffect(newLevel) {
+    this.levelUpAnimTimer = 1.25;
+    if (this.levelUpRing) {
+      this.levelUpRing.visible = true;
+      this.levelUpRing.scale.setScalar(1);
+    }
+    playLevelUpSound();
+    this.onLevelUp(newLevel);
+  }
+
   performAttack() {
     if (!this.isReady || this.isDead || !this.combatSelected || this.attackCooldown > 0) return;
     this.attackCooldown = 0.34;
@@ -554,8 +593,8 @@ export class IslandWorld {
     this.punchHand = 1 - this.punchHand;
     playClickSound();
 
-    const hitX = this.playerGroup.position.x - Math.sin(this.playerYaw) * 1.0;
-    const hitZ = this.playerGroup.position.z - Math.cos(this.playerYaw) * 1.0;
+    const hitX = this.playerGroup.position.x - Math.sin(this.playerYaw) * 1.1;
+    const hitZ = this.playerGroup.position.z - Math.cos(this.playerYaw) * 1.1;
     const playerHitRadius = 2.2;
     const enemyHitRadius = 0.85;
     const dmg = this.progression.getDerived().attackDamage;
@@ -567,6 +606,7 @@ export class IslandWorld {
       const dy = Math.abs(enemy.group.position.y - this.playerGroup.position.y);
       if (Math.hypot(dx, dz) <= playerHitRadius + enemyHitRadius && dy < 2.2) {
         enemy.hp = Math.max(0, enemy.hp - dmg);
+        enemy.hitTimer = 0.22;
         const ratio = enemy.hp / enemy.maxHp;
         enemy.barFill.scale.x = Math.max(0.01, ratio);
         enemy.barFill.position.x = -0.57 * (1 - ratio);
@@ -613,17 +653,40 @@ export class IslandWorld {
     });
   }
 
+  _triggerJump() {
+    if (!this.isReady || this.isDead || this.jumpsRemaining <= 0) return;
+    const isSecondJump = !this.isGrounded && this.jumpsRemaining === 1;
+    this.velocityY = isSecondJump ? 9.6 : 8.8;
+    this.isGrounded = false;
+    this.jumpsRemaining -= 1;
+    if (isSecondJump) {
+      this.doubleJumpSpinTimer = 0.45;
+      playClickSound();
+    }
+  }
+
+  _triggerQSprint() {
+    if (!this.isReady || this.isDead) return;
+    const energyCost = 20;
+    if (this.sprintCharges > 0 && this.energy >= energyCost) {
+      this.sprintCharges -= 1;
+      this.energy -= energyCost;
+      this.sprintBurstTimer = 0.65;
+      playClickSound();
+    }
+  }
+
   _bindEvents() {
     this._onKeyDown = (e) => {
       if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
         return;
       }
-      this.keys.add(e.code);
-      if (e.code === 'KeyF') {
-        this.performAttack();
-      } else if (e.code === 'KeyQ') {
-        this.sprintToggled = !this.sprintToggled;
+      if (!e.repeat) {
+        if (e.code === 'Space') this._triggerJump();
+        if (e.code === 'KeyQ') this._triggerQSprint();
+        if (e.code === 'KeyF') this.performAttack();
       }
+      this.keys.add(e.code);
     };
     this._onKeyUp = (e) => this.keys.delete(e.code);
     this._onPointerDown = (e) => {
@@ -683,7 +746,7 @@ export class IslandWorld {
           enemy.hp = enemy.maxHp;
           enemy.barFill.scale.x = 1;
           enemy.barFill.position.x = 0;
-          enemy.group.position.set(enemy.spawnX, this._getGroundHeight(enemy.spawnX, enemy.spawnZ), enemy.spawnZ);
+          enemy.group.position.set(enemy.spawnX, this._getGroundHeight(enemy.spawnX, enemy.spawnZ, true), enemy.spawnZ);
           enemy.group.visible = true;
         }
         continue;
@@ -699,19 +762,27 @@ export class IslandWorld {
       enemy.barBg.lookAt(this.camera.position);
       enemy.barFill.lookAt(this.camera.position);
 
+      if (enemy.hitTimer > 0) {
+        enemy.hitTimer -= delta;
+        enemy.group.rotation.z = Math.sin(enemy.hitTimer * 35) * 0.16;
+      } else {
+        enemy.group.rotation.z = 0;
+      }
+
       if (enemy.attackTimer > 0) enemy.attackTimer -= delta;
 
-      if (!this.isDead && dist < 6.5 && Math.abs(this.playerGroup.position.y - enemy.group.position.y) < 2.2) {
+      if (!this.isDead && dist < 8.5 && Math.abs(this.playerGroup.position.y - enemy.group.position.y) < 3.0) {
         enemy.group.rotation.y = Math.atan2(dx, dz);
         if (dist > 1.8) {
-          const moveSpeed = 3.2 * delta;
+          const moveSpeed = 3.5 * delta;
           enemy.group.position.x += (dx / dist) * moveSpeed;
           enemy.group.position.z += (dz / dist) * moveSpeed;
-          enemy.group.position.y = this._getGroundHeight(enemy.group.position.x, enemy.group.position.z);
+          enemy.group.position.y = this._getGroundHeight(enemy.group.position.x, enemy.group.position.z, true);
         }
 
         if (dist <= 2.2 && enemy.attackTimer <= 0) {
           enemy.attackTimer = 1.1;
+          this.playerHitTimer = 0.25;
           const mitigated = Math.max(1, enemy.damage - Math.floor(derived.defense * 0.25));
           this.health = Math.max(0, this.health - mitigated);
           if (this.health <= 0) {
@@ -721,7 +792,6 @@ export class IslandWorld {
       }
     }
 
-    // Chest collection & respawn
     for (const chest of this.chests) {
       if (!chest.active) {
         chest.respawnTimer -= delta;
@@ -733,7 +803,7 @@ export class IslandWorld {
       }
       const dist = Math.hypot(px - chest.x, pz - chest.z);
       chest.mesh.visible = dist < RENDER_DISTANCE;
-      if (dist < 1.9) {
+      if (dist < 2.1) {
         chest.active = false;
         chest.mesh.visible = false;
         chest.respawnTimer = 15.0;
@@ -750,6 +820,30 @@ export class IslandWorld {
 
     if (this.attackCooldown > 0) this.attackCooldown -= delta;
     if (this.attackSwingTimer > 0) this.attackSwingTimer -= delta;
+    if (this.playerHitTimer > 0) this.playerHitTimer -= delta;
+
+    // Level-up 3D ring animation
+    if (this.levelUpAnimTimer > 0 && this.levelUpRing) {
+      this.levelUpAnimTimer -= delta;
+      const p = 1 - this.levelUpAnimTimer / 1.25;
+      this.levelUpRing.scale.setScalar(1 + p * 3.2);
+      this.levelUpRing.material.opacity = Math.max(0, 1 - p);
+      if (this.levelUpAnimTimer <= 0) {
+        this.levelUpRing.visible = false;
+      }
+    }
+
+    // Q Sprint burst timer & 2-charge recharge
+    if (this.sprintBurstTimer > 0) {
+      this.sprintBurstTimer -= delta;
+    }
+    if (this.sprintCharges < 2) {
+      this.sprintRechargeTimer += delta;
+      if (this.sprintRechargeTimer >= 2.2) {
+        this.sprintRechargeTimer = 0;
+        this.sprintCharges += 1;
+      }
+    }
 
     if (this.isDead) {
       this.deathTimer -= delta;
@@ -762,7 +856,8 @@ export class IslandWorld {
         this.energy = derived.maxEnergy;
         this.velocityY = 0;
         this.isGrounded = true;
-        const spawnY = this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z);
+        this.jumpsRemaining = 2;
+        const spawnY = this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z, true);
         this.playerGroup.position.set(SPAWN_POINT.x, spawnY, SPAWN_POINT.z);
         if (this.playerModel) {
           this.playerModel.rotation.set(0, Math.PI, 0);
@@ -786,44 +881,34 @@ export class IslandWorld {
     }
 
     const isMoving = forward !== 0 || turn !== 0;
-    const wantsSprint = this.sprintToggled || this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const isSprinting = forward > 0 && wantsSprint && this.energy > 2;
+    const isSprinting = this.sprintBurstTimer > 0 && forward >= 0;
 
-    if (isSprinting) {
-      this.energy = Math.max(0, this.energy - 22 * delta);
-      if (this.energy <= 2) this.sprintToggled = false;
-    } else {
-      this.energy = Math.min(derived.maxEnergy, this.energy + 14 * delta);
+    if (!isSprinting) {
+      this.energy = Math.min(derived.maxEnergy, this.energy + 12 * delta);
     }
 
     this.playerGroup.rotation.y = this.playerYaw;
 
-    if (forward !== 0) {
-      const speed = isSprinting ? 12.8 : forward < 0 ? 4.6 : 6.8;
-      this.playerGroup.position.x -= Math.sin(this.playerYaw) * forward * speed * delta;
-      this.playerGroup.position.z -= Math.cos(this.playerYaw) * forward * speed * delta;
+    // Normal movement is Run (8.5); Q Sprint burst boosts to 17.5
+    const moveForward = isSprinting && forward === 0 ? 1 : forward;
+    if (moveForward !== 0) {
+      const speed = isSprinting ? 17.5 : moveForward < 0 ? 5.2 : 8.5;
+      this.playerGroup.position.x -= Math.sin(this.playerYaw) * moveForward * speed * delta;
+      this.playerGroup.position.z -= Math.cos(this.playerYaw) * moveForward * speed * delta;
 
       const r = Math.hypot(this.playerGroup.position.x, this.playerGroup.position.z);
-      const maxR = ISLAND_RADIUS - 1.5;
+      const maxR = ISLAND_RADIUS - 2;
       if (r > maxR) {
         this.playerGroup.position.x *= maxR / r;
         this.playerGroup.position.z *= maxR / r;
       }
 
-      const playerRadius = 0.5;
-      for (const c of this.colliders) {
-        const dx = this.playerGroup.position.x - c.x;
-        const dz = this.playerGroup.position.z - c.z;
-        const dist = Math.hypot(dx, dz);
-        const minDist = c.radius + playerRadius;
-        if (dist < minDist && dist > 0.0001) {
-          this.playerGroup.position.x = c.x + (dx / dist) * minDist;
-          this.playerGroup.position.z = c.z + (dz / dist) * minDist;
-        }
-      }
-
-      // Resolve AABB hitboxes for houses, fences, mills, trees, and props
+      const playerRadius = 0.42;
+      const py = this.playerGroup.position.y;
       for (const b of this.boxColliders) {
+        // Allow jumping over fences and low obstacles!
+        if (py >= b.maxY - 0.15) continue;
+
         const closestX = Math.max(b.minX, Math.min(this.playerGroup.position.x, b.maxX));
         const closestZ = Math.max(b.minZ, Math.min(this.playerGroup.position.z, b.maxZ));
         const dx = this.playerGroup.position.x - closestX;
@@ -835,7 +920,6 @@ export class IslandWorld {
             this.playerGroup.position.x = closestX + (dx / dist) * playerRadius;
             this.playerGroup.position.z = closestZ + (dz / dist) * playerRadius;
           } else {
-            // Inside box fallback: push out along shallowest edge
             const dLeft = Math.abs(this.playerGroup.position.x - b.minX);
             const dRight = Math.abs(b.maxX - this.playerGroup.position.x);
             const dTop = Math.abs(this.playerGroup.position.z - b.minZ);
@@ -850,9 +934,21 @@ export class IslandWorld {
       }
     }
 
-    // Limb animation (Idle, Walk, Q-Sprint, Combat Punch)
+    // Limb & body animations (Double jump flip, Hit flinch, Combat punch, Q Sprint, Run, Idle)
     if (this.playerModel && this.bones) {
       this.playerModel.position.y = 0;
+
+      if (this.doubleJumpSpinTimer > 0) {
+        this.doubleJumpSpinTimer -= delta;
+        const p = Math.max(0, this.doubleJumpSpinTimer / 0.45);
+        this.playerModel.rotation.x = (1 - p) * Math.PI * 2;
+      } else if (this.playerHitTimer > 0) {
+        this.playerModel.rotation.x = -0.18;
+        this.playerModel.rotation.z = Math.sin(this.playerHitTimer * 40) * 0.14;
+      } else {
+        this.playerModel.rotation.x = 0;
+        this.playerModel.rotation.z = 0;
+      }
 
       if (this.attackSwingTimer > 0) {
         const t = this.attackSwingTimer / 0.24;
@@ -869,12 +965,12 @@ export class IslandWorld {
           const twistQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineTwistAxis, twist);
           this.bones.spine.bone.quaternion.copy(this.bones.spine.rest).multiply(twistQ);
         }
-      } else if (isMoving) {
-        const freq = isSprinting ? 14.5 : 8.5;
-        const dir = forward < 0 ? -1 : 1;
+      } else if (isMoving || isSprinting) {
+        const freq = isSprinting ? 16.5 : 10.5;
+        const dir = moveForward < 0 ? -1 : 1;
         const swing = Math.sin(elapsed * freq) * dir;
-        const legAmp = isSprinting ? 0.85 : 0.48;
-        const armAmp = isSprinting ? 0.92 : 0.45;
+        const legAmp = isSprinting ? 0.92 : 0.62;
+        const armAmp = isSprinting ? 1.0 : 0.62;
 
         if (this.bones.leftArm) {
           const swingQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftArmSwingAxis, swing * armAmp);
@@ -899,15 +995,15 @@ export class IslandWorld {
           this.bones.rightUpLeg.bone.quaternion.copy(this.bones.rightUpLeg.rest).multiply(legQ);
         }
         if (this.bones.leftLeg) {
-          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftKneeAxis, Math.max(0, swing) * (isSprinting ? 0.9 : 0.6));
+          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftKneeAxis, Math.max(0, swing) * (isSprinting ? 1.05 : 0.72));
           this.bones.leftLeg.bone.quaternion.copy(this.bones.leftLeg.rest).multiply(kneeQ);
         }
         if (this.bones.rightLeg) {
-          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightKneeAxis, Math.max(0, -swing) * (isSprinting ? 0.9 : 0.6));
+          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightKneeAxis, Math.max(0, -swing) * (isSprinting ? 1.05 : 0.72));
           this.bones.rightLeg.bone.quaternion.copy(this.bones.rightLeg.rest).multiply(kneeQ);
         }
         if (this.bones.spine) {
-          const leanQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineAxis, isSprinting ? -0.26 : -0.07);
+          const leanQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineAxis, isSprinting ? -0.32 : -0.12);
           this.bones.spine.bone.quaternion.copy(this.bones.spine.rest).multiply(leanQ);
         }
       } else {
@@ -916,10 +1012,6 @@ export class IslandWorld {
     }
 
     const groundY = this._getGroundHeight(this.playerGroup.position.x, this.playerGroup.position.z);
-    if (this.keys.has('Space') && this.isGrounded) {
-      this.velocityY = 8.8;
-      this.isGrounded = false;
-    }
 
     if (!this.isGrounded) {
       this.velocityY -= 22 * delta;
@@ -928,16 +1020,18 @@ export class IslandWorld {
         this.playerGroup.position.y = groundY;
         this.velocityY = 0;
         this.isGrounded = true;
+        this.jumpsRemaining = 2;
       }
     } else {
       this.playerGroup.position.y = groundY;
+      this.jumpsRemaining = 2;
     }
 
     const distToNpc = Math.hypot(
       this.playerGroup.position.x - QUEST_NPC_POS.x,
       this.playerGroup.position.z - QUEST_NPC_POS.z
     );
-    const nearNpc = distToNpc < 4.2;
+    const nearNpc = distToNpc < 4.5;
     if (nearNpc !== this.wasNearQuestNpc) {
       this.wasNearQuestNpc = nearNpc;
       this.onNearQuestNpc(nearNpc);
@@ -974,30 +1068,17 @@ export class IslandWorld {
     ctx.fillStyle = '#0b5d7a';
     ctx.fillRect(0, 0, w, h);
 
-    ctx.fillStyle = '#dfc890';
+    ctx.fillStyle = '#458b3c';
     ctx.beginPath();
     ctx.arc(cx, cy, ISLAND_RADIUS * scale, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#458b3c';
-    ctx.beginPath();
-    ctx.arc(cx, cy, (ISLAND_RADIUS - 4.0) * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Raised center mound
-    ctx.fillStyle = '#5fb052';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 11 * scale, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Treasure chests (gold squares)
     ctx.fillStyle = '#f59e0b';
     for (const c of this.chests) {
       if (!c.active) continue;
       ctx.fillRect(cx + c.x * scale - 2, cy + c.z * scale - 2, 4, 4);
     }
 
-    // Enemy NPCs (red dots)
     ctx.fillStyle = '#ef4444';
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -1006,7 +1087,6 @@ export class IslandWorld {
       ctx.fill();
     }
 
-    // Quest NPC (cyan/yellow dot)
     ctx.fillStyle = '#facc15';
     ctx.beginPath();
     ctx.arc(cx + QUEST_NPC_POS.x * scale, cy + QUEST_NPC_POS.z * scale, 3.5, 0, Math.PI * 2);

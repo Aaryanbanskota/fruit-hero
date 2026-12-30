@@ -9,7 +9,7 @@ export const QUEST_TEMPLATES = [
     title: 'Island Bandits',
     targetType: 'bandit',
     targetName: 'Island Bandit',
-    requiredCount: 5,
+    requiredCount: 4,
     rewardXp: 220,
     rewardCoins: 100,
     minLevel: 0,
@@ -19,7 +19,7 @@ export const QUEST_TEMPLATES = [
     title: 'Pirate Raiders',
     targetType: 'raider',
     targetName: 'Pirate Raider',
-    requiredCount: 5,
+    requiredCount: 4,
     rewardXp: 750,
     rewardCoins: 350,
     minLevel: 10,
@@ -36,10 +36,9 @@ export const ENEMY_ARCHETYPES = {
     killXp: 35,
     killCoins: 15,
     minLevel: 0,
-    // 8 Bandits on the West/Left side of the flat island
+    // 4 Island Bandits in open space on the West side
     positions: [
-      [-18, -10], [-24, -6], [-20, 0], [-26, 4],
-      [-18, 8], [-25, 12], [-30, -2], [-29, 8],
+      [-45, -18], [-55, -8], [-48, 8], [-58, 18],
     ],
   },
   raider: {
@@ -51,10 +50,9 @@ export const ENEMY_ARCHETYPES = {
     killXp: 120,
     killCoins: 45,
     minLevel: 10,
-    // 8 Pirate Raiders on the East/Right side of the flat island (Lv 10+)
+    // 4 Pirate Raiders in open space on the East side (Lv 10+)
     positions: [
-      [18, -10], [24, -6], [20, 0], [26, 4],
-      [18, 8], [25, 12], [30, -2], [29, 8],
+      [45, -18], [55, -8], [48, 8], [58, 18],
     ],
   },
 };
