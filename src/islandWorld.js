@@ -269,6 +269,8 @@ export class IslandWorld {
       if (this.disposed) return;
 
       this.playerModel = model;
+      // Flip model 180° so its front faces -Z (away from camera) and its back faces +Z (toward camera)
+      model.rotation.y = Math.PI;
       this.playerGroup.add(model);
       this.playerGroup.updateMatrixWorld(true);
       this.bones = this._setupRigBones(model);
