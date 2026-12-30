@@ -301,16 +301,45 @@
 
     <!-- MODAL: IN-GAME MENU -->
     <div id="modal-game-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-      <div class="modal-card compact">
-        <div class="modal-header">
-          <h2>Game Menu</h2>
-          <button class="modal-close" data-close-modal="modal-game-menu" type="button">&times;</button>
+      <div class="game-menu-card">
+        <div class="game-menu-nav">
+          <button id="btn-menu-home" class="menu-nav-btn" type="button">
+            <span>&#127968;</span>
+            <span>Home</span>
+          </button>
+          <button id="btn-menu-settings" class="menu-nav-btn" type="button">
+            <span>&#9881;&#65039;</span>
+            <span>Setting</span>
+          </button>
+          <button id="btn-menu-help" class="menu-nav-btn" type="button">
+            <span>&#10067;</span>
+            <span>Help</span>
+          </button>
         </div>
-        <div class="menu-actions">
-          <button id="btn-menu-resume" class="btn-primary full-width" type="button">Resume</button>
-          <button id="btn-menu-switch-role" class="btn-secondary full-width" type="button">Switch Role (Thief / Police)</button>
-          <button id="btn-menu-join-private" class="btn-secondary full-width" type="button">Join / Create Private Server</button>
-          <button id="btn-menu-home" class="btn-danger full-width" type="button">Leave to Home</button>
+
+        <div class="menu-profile-card">
+          <div class="menu-profile-avatar">P1</div>
+          <div>
+            <div id="menu-player-name" class="menu-profile-name">Player 1 &bull; Karma Thapa</div>
+            <div id="menu-player-role" class="menu-profile-sub">Role: Thief &bull; LV 3000</div>
+          </div>
+        </div>
+
+        <div id="menu-info-box" class="menu-info-box hidden"></div>
+
+        <div class="menu-shortcut-row">
+          <button id="btn-menu-respawn" class="shortcut-btn" type="button">
+            <span class="keycap">R</span>
+            <span>Reset character</span>
+          </button>
+          <button id="btn-menu-leave" class="shortcut-btn" type="button">
+            <span class="keycap">L</span>
+            <span>Leave</span>
+          </button>
+          <button id="btn-menu-resume" class="shortcut-btn" type="button">
+            <span class="keycap">Esc</span>
+            <span>Resume</span>
+          </button>
         </div>
       </div>
     </div>

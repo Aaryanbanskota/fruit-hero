@@ -208,9 +208,6 @@ export class AvatarPreviewStage {
 
     if (this.mixer) {
       this.mixer.update(delta);
-    } else if (this.characterModel) {
-      // Subtle breathing idle when no embedded animation clip is present
-      this.characterModel.position.y = Math.sin(elapsed * 2.0) * 0.015;
     }
 
     this.controls.update();

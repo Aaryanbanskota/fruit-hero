@@ -5,7 +5,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Fruit Hero — Developer Logs</title>
     <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.28) rgba(0, 0, 0, 0.25);
+      }
+      ::-webkit-scrollbar { width: 8px; height: 8px; }
+      ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.25); border-radius: 999px; }
+      ::-webkit-scrollbar-thumb {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(148, 163, 184, 0.45));
+        border-radius: 999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: linear-gradient(180deg, rgba(96, 165, 250, 0.75), rgba(45, 212, 191, 0.75));
+      }
       body {
         background: #14161a;
         color: #e5e7eb;
@@ -96,6 +111,18 @@
 
     <script>
       const HARDCODED_LOGS = [
+        {
+          timestamp: '2026-12-30 21:35 +05:45',
+          tag: 'Animation / Camera',
+          title: 'Phase 4: Mixamo Limb Animation, Gravity Fix, Back-Locked Camera, Custom Scrollbar & Menu UI',
+          items: [
+            'Fixed Mixamo T-pose in src/islandWorld.js by composing bone rotations relative to rest quaternions (arms lowered naturally at sides, full arm/leg/knee/spine running and walking cycles).',
+            'Removed unprompted vertical bouncing on idle/walking character and grounded all fruits firmly on the island surface to respect gravity.',
+            'Locked third-person camera behind the character\'s back so the player always views from behind.',
+            'Added custom styled & animated scrollbars across the app and /devlogs.html.',
+            'Upgraded in-game Menu UI with Home, Setting, Help, Player 1 profile card, and [R] Reset character / [L] Leave / [Esc] Resume shortcuts.'
+          ]
+        },
         {
           timestamp: '2026-12-30 20:54 +05:45',
           tag: 'Repo / Security',

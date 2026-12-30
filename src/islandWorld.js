@@ -22,9 +22,9 @@ export class IslandWorld {
     this.keys = new Set();
     this.isDragging = false;
     this.lastPointer = { x: 0, y: 0 };
-    this.cameraYaw = 0;
-    this.cameraPitch = 0.38;
-    this.cameraDist = 7.2;
+    this.playerYaw = 0;
+    this.cameraPitch = 0.36;
+    this.cameraDist = 6.8;
 
     this.playerGroup = new THREE.Group();
     this.playerModel = null;
@@ -222,21 +222,22 @@ export class IslandWorld {
       const mat = new THREE.MeshStandardMaterial({
         color: colors[i % colors.length],
         emissive: colors[i % colors.length],
-        emissiveIntensity: 0.2,
+        emissiveIntensity: 0.15,
         roughness: 0.35,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.castShadow = true;
       this._placeFruitRandomly(mesh);
       this.scene.add(mesh);
-      this.fruits.push({ mesh, phase: Math.random() * Math.PI * 2 });
+      this.fruits.push({ mesh });
     }
   }
 
   _placeFruitRandomly(mesh) {
     const angle = Math.random() * Math.PI * 2;
     const dist = 5 + Math.random() * (ISLAND_RADIUS - 10);
-    mesh.position.set(Math.cos(angle) * dist, 0.75, Math.sin(angle) * dist);
+    // Rest firmly on the ground (sphere radius = 0.42)
+    mesh.position.set(Math.cos(angle) * dist, 0.42, Math.sin(angle) * dist);
   }
 
   async _loadPlayer() {
@@ -259,23 +260,38 @@ export class IslandWorld {
   }
 
   _findRigBones(root) {
-    const bones = { leftLeg: null, rightLeg: null, leftArm: null, rightArm: null, spine: null };
+    const keys = {
+      leftArm: 'leftarm',
+      rightArm: 'rightarm',
+      leftForeArm: 'leftforearm',
+      rightForeArm: 'rightforearm',
+      leftUpLeg: 'leftupleg',
+      rightUpLeg: 'rightupleg',
+      leftLeg: 'leftleg',
+      rightLeg: 'rightleg',
+      spine: 'spine1',
+    };
+    const bones = {};
     root.traverse((obj) => {
       if (!obj.isBone) return;
       const n = obj.name.toLowerCase();
-      if (!bones.leftLeg && (n.includes('leftupleg') || n.includes('left_thigh') || n.includes('thigh_l') || (n.includes('left') && n.includes('leg')))) {
-        bones.leftLeg = obj;
-      } else if (!bones.rightLeg && (n.includes('rightupleg') || n.includes('right_thigh') || n.includes('thigh_r') || (n.includes('right') && n.includes('leg')))) {
-        bones.rightLeg = obj;
-      } else if (!bones.leftArm && (n.includes('leftarm') || n.includes('left_upperarm') || n.includes('upperarm_l') || (n.includes('left') && n.includes('arm')))) {
-        bones.leftArm = obj;
-      } else if (!bones.rightArm && (n.includes('rightarm') || n.includes('right_upperarm') || n.includes('upperarm_r') || (n.includes('right') && n.includes('arm')))) {
-        bones.rightArm = obj;
-      } else if (!bones.spine && (n.includes('spine') || n.includes('torso'))) {
-        bones.spine = obj;
+      for (const [key, token] of Object.entries(keys)) {
+        if (!bones[key] && n.endsWith(token)) {
+          bones[key] = {
+            bone: obj,
+            rest: obj.quaternion.clone(),
+          };
+        }
       }
     });
     return bones;
+  }
+
+  _poseBone(entry, rx = 0, ry = 0, rz = 0) {
+    if (!entry) return;
+    const euler = new THREE.Euler(rx, ry, rz, 'XYZ');
+    const delta = new THREE.Quaternion().setFromEuler(euler);
+    entry.bone.quaternion.copy(entry.rest).multiply(delta);
   }
 
   respawn() {
@@ -311,8 +327,9 @@ export class IslandWorld {
       const dx = e.clientX - this.lastPointer.x;
       const dy = e.clientY - this.lastPointer.y;
       this.lastPointer = { x: e.clientX, y: e.clientY };
-      this.cameraYaw -= dx * 0.0065;
-      this.cameraPitch = Math.max(0.14, Math.min(1.1, this.cameraPitch + dy * 0.005));
+      // Rotating mouse rotates character & camera together so camera stays behind character's back
+      this.playerYaw -= dx * 0.0065;
+      this.cameraPitch = Math.max(0.14, Math.min(0.95, this.cameraPitch + dy * 0.005));
     };
     this._onPointerUp = () => {
       this.isDragging = false;
@@ -362,16 +379,20 @@ export class IslandWorld {
       return;
     }
 
-    let moveX = 0;
-    let moveZ = 0;
-    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) moveZ -= 1;
-    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) moveZ += 1;
-    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) moveX -= 1;
-    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) moveX += 1;
+    let forward = 0;
+    let turn = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) forward += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) forward -= 1;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) turn += 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) turn -= 1;
 
-    const isMoving = moveX !== 0 || moveZ !== 0;
+    if (turn !== 0) {
+      this.playerYaw += turn * 2.4 * delta;
+    }
+
+    const isMoving = forward !== 0 || turn !== 0;
     const wantsSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    const isSprinting = isMoving && wantsSprint && this.energy > 2;
+    const isSprinting = forward > 0 && wantsSprint && this.energy > 2;
 
     if (isSprinting) {
       this.energy = Math.max(0, this.energy - 26 * delta);
@@ -379,48 +400,56 @@ export class IslandWorld {
       this.energy = Math.min(100, this.energy + 14 * delta);
     }
 
-    if (isMoving) {
-      const inputAngle = Math.atan2(moveX, moveZ);
-      const targetYaw = this.cameraYaw + inputAngle;
-      const speed = isSprinting ? 11.5 : 6.8;
+    // Character always faces playerYaw (camera stays locked behind back)
+    this.playerGroup.rotation.y = this.playerYaw;
 
-      this.playerGroup.position.x += Math.sin(targetYaw) * speed * delta;
-      this.playerGroup.position.z += Math.cos(targetYaw) * speed * delta;
-      this.playerGroup.rotation.y = targetYaw;
+    if (forward !== 0) {
+      const speed = isSprinting ? 11.5 : forward < 0 ? 4.6 : 6.8;
+      // Forward is -Z in local character space when rotation.y = 0
+      this.playerGroup.position.x -= Math.sin(this.playerYaw) * forward * speed * delta;
+      this.playerGroup.position.z -= Math.cos(this.playerYaw) * forward * speed * delta;
 
-      // Keep player on the island
       const r = Math.hypot(this.playerGroup.position.x, this.playerGroup.position.z);
       const maxR = ISLAND_RADIUS - 1.5;
       if (r > maxR) {
         this.playerGroup.position.x *= maxR / r;
         this.playerGroup.position.z *= maxR / r;
       }
+    }
 
-      if (this.playerModel) {
-        const freq = isSprinting ? 14 : 9.5;
-        const swing = Math.sin(elapsed * freq);
-        const bob = Math.abs(swing) * (isSprinting ? 0.22 : 0.14);
-        this.playerModel.position.y = bob;
-        this.playerModel.rotation.x = isSprinting ? 0.18 : 0.1;
-        this.playerModel.rotation.z = swing * 0.06;
+    // Keep feet planted on ground unless jumping; animate limbs naturally without bouncing
+    if (this.playerModel && this.bones) {
+      this.playerModel.position.y = 0;
+      if (isMoving) {
+        const freq = isSprinting ? 13 : 8.5;
+        const dir = forward < 0 ? -1 : 1;
+        const swing = Math.sin(elapsed * freq) * dir;
+        const legAmp = isSprinting ? 0.72 : 0.48;
+        const armAmp = isSprinting ? 0.75 : 0.45;
 
-        if (this.bones) {
-          const amp = isSprinting ? 0.75 : 0.5;
-          if (this.bones.leftLeg) this.bones.leftLeg.rotation.x = swing * amp;
-          if (this.bones.rightLeg) this.bones.rightLeg.rotation.x = -swing * amp;
-          if (this.bones.leftArm) this.bones.leftArm.rotation.x = -swing * amp * 0.85;
-          if (this.bones.rightArm) this.bones.rightArm.rotation.x = swing * amp * 0.85;
-        }
-      }
-    } else if (this.playerModel) {
-      this.playerModel.position.y = Math.sin(elapsed * 2.2) * 0.025;
-      this.playerModel.rotation.x = THREE.MathUtils.lerp(this.playerModel.rotation.x, 0, 0.2);
-      this.playerModel.rotation.z = THREE.MathUtils.lerp(this.playerModel.rotation.z, 0, 0.2);
-      if (this.bones) {
-        if (this.bones.leftLeg) this.bones.leftLeg.rotation.x = THREE.MathUtils.lerp(this.bones.leftLeg.rotation.x, 0, 0.2);
-        if (this.bones.rightLeg) this.bones.rightLeg.rotation.x = THREE.MathUtils.lerp(this.bones.rightLeg.rotation.x, 0, 0.2);
-        if (this.bones.leftArm) this.bones.leftArm.rotation.x = THREE.MathUtils.lerp(this.bones.leftArm.rotation.x, 0, 0.2);
-        if (this.bones.rightArm) this.bones.rightArm.rotation.x = THREE.MathUtils.lerp(this.bones.rightArm.rotation.x, 0, 0.2);
+        // Lower arms from T-pose (x ~ 1.15) and swing forward/back (z)
+        this._poseBone(this.bones.leftArm, 1.15, 0, swing * armAmp);
+        this._poseBone(this.bones.rightArm, 1.15, 0, -swing * armAmp);
+        this._poseBone(this.bones.leftForeArm, 0.35 + Math.max(0, -swing) * 0.45, 0, 0);
+        this._poseBone(this.bones.rightForeArm, 0.35 + Math.max(0, swing) * 0.45, 0, 0);
+
+        // Swing thighs and bend knees naturally
+        this._poseBone(this.bones.leftUpLeg, -swing * legAmp, 0, 0);
+        this._poseBone(this.bones.rightUpLeg, swing * legAmp, 0, 0);
+        this._poseBone(this.bones.leftLeg, Math.max(0, swing) * 0.65, 0, 0);
+        this._poseBone(this.bones.rightLeg, Math.max(0, -swing) * 0.65, 0, 0);
+        this._poseBone(this.bones.spine, isSprinting ? 0.16 : 0.08, swing * 0.06, 0);
+      } else {
+        // Relaxed standing pose (arms down at sides, no T-pose, no bounce)
+        this._poseBone(this.bones.leftArm, 1.18, 0, 0.05);
+        this._poseBone(this.bones.rightArm, 1.18, 0, -0.05);
+        this._poseBone(this.bones.leftForeArm, 0.18, 0, 0);
+        this._poseBone(this.bones.rightForeArm, 0.18, 0, 0);
+        this._poseBone(this.bones.leftUpLeg, 0, 0, 0);
+        this._poseBone(this.bones.rightUpLeg, 0, 0, 0);
+        this._poseBone(this.bones.leftLeg, 0, 0, 0);
+        this._poseBone(this.bones.rightLeg, 0, 0, 0);
+        this._poseBone(this.bones.spine, Math.sin(elapsed * 1.8) * 0.015, 0, 0);
       }
     }
 
@@ -440,11 +469,8 @@ export class IslandWorld {
       }
     }
 
-    // Fruit collection & bobbing
+    // Fruits sit on the ground (no floating/bouncing)
     for (const fruit of this.fruits) {
-      fruit.mesh.position.y = 0.75 + Math.sin(elapsed * 3 + fruit.phase) * 0.18;
-      fruit.mesh.rotation.y += delta * 1.8;
-
       const dist = this.playerGroup.position.distanceTo(fruit.mesh.position);
       if (dist < 1.8) {
         this._placeFruitRandomly(fruit.mesh);
@@ -471,12 +497,13 @@ export class IslandWorld {
   _updateCamera() {
     const target = new THREE.Vector3(
       this.playerGroup.position.x,
-      this.playerGroup.position.y + 1.5,
+      this.playerGroup.position.y + 1.55,
       this.playerGroup.position.z
     );
-    const offsetX = Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+    // Camera locked behind character's back (+Z in character local space)
+    const offsetX = Math.sin(this.playerYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
     const offsetY = Math.sin(this.cameraPitch) * this.cameraDist;
-    const offsetZ = Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
+    const offsetZ = Math.cos(this.playerYaw) * Math.cos(this.cameraPitch) * this.cameraDist;
 
     this.camera.position.set(target.x + offsetX, target.y + offsetY, target.z + offsetZ);
     this.camera.lookAt(target);

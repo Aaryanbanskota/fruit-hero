@@ -506,38 +506,81 @@ document.getElementById('btn-hud-server').addEventListener('click', () => {
   openModal(modalServer);
 });
 
-document.getElementById('btn-hud-menu').addEventListener('click', () => {
+const menuPlayerName = document.getElementById('menu-player-name');
+const menuPlayerRole = document.getElementById('menu-player-role');
+const menuInfoBox = document.getElementById('menu-info-box');
+
+function openGameMenu() {
+  menuPlayerName.textContent = `Player 1 • ${state.avatar.name}`;
+  menuPlayerRole.textContent = `Role: ${state.role === 'police' ? 'Police' : 'Thief'} • LV ${hudLevelVal.textContent}`;
+  menuInfoBox.classList.add('hidden');
   openModal(modalGameMenu);
+}
+
+document.getElementById('btn-hud-menu').addEventListener('click', openGameMenu);
+
+document.getElementById('btn-menu-home').addEventListener('click', () => {
+  closeModal(modalGameMenu);
+  openModal(modalHomeConfirm);
+});
+
+document.getElementById('btn-menu-settings').addEventListener('click', () => {
+  menuInfoBox.textContent = 'Controls: W/S Move • A/D Turn • Shift Sprint • Space Jump • Mouse Drag Pitch/Turn • T Chat';
+  menuInfoBox.classList.remove('hidden');
+});
+
+document.getElementById('btn-menu-help').addEventListener('click', () => {
+  menuInfoBox.textContent = 'Goal: Explore Fruit Island, collect fruits on the ground to level up, or switch servers from the top-right Server button.';
+  menuInfoBox.classList.remove('hidden');
+});
+
+document.getElementById('btn-menu-respawn').addEventListener('click', () => {
+  closeModal(modalGameMenu);
+  if (state.islandWorld) {
+    state.islandWorld.respawn();
+    appendChatMessage('system', `${state.avatar.name} reset and respawned at the Spawn Point.`);
+  }
+});
+
+document.getElementById('btn-menu-leave').addEventListener('click', () => {
+  closeModal(modalGameMenu);
+  showScreen('landing');
 });
 
 document.getElementById('btn-menu-resume').addEventListener('click', () => {
   closeModal(modalGameMenu);
 });
 
-document.getElementById('btn-menu-switch-role').addEventListener('click', () => {
-  closeModal(modalGameMenu);
-  goToRoleSelection(state.activeServer || getRandomPublicServer());
-});
-
-document.getElementById('btn-menu-join-private').addEventListener('click', () => {
-  closeModal(modalGameMenu);
-  setServerTab('join');
-  renderServerList();
-  openModal(modalServer);
-});
-
-document.getElementById('btn-menu-home').addEventListener('click', () => {
-  closeModal(modalGameMenu);
-  showScreen('landing');
-});
-
 window.addEventListener('keydown', (e) => {
-  if (state.screen === 'island' && e.code === 'KeyT') {
-    if (document.activeElement !== chatInput && document.activeElement !== inputServerCode && document.activeElement !== inputServerName) {
-      e.preventDefault();
-      hudChatPanel.classList.remove('hidden');
-      chatInput.focus();
+  if (state.screen !== 'island') return;
+  const typing = [chatInput, inputServerCode, inputServerName, inlineInputCode, inlineInputName].includes(document.activeElement);
+  if (typing) return;
+
+  if (e.code === 'Escape') {
+    e.preventDefault();
+    if (modalGameMenu.classList.contains('hidden')) {
+      openGameMenu();
+    } else {
+      closeModal(modalGameMenu);
     }
+    return;
+  }
+
+  if (!modalGameMenu.classList.contains('hidden')) {
+    if (e.code === 'KeyR') {
+      e.preventDefault();
+      document.getElementById('btn-menu-respawn').click();
+    } else if (e.code === 'KeyL') {
+      e.preventDefault();
+      document.getElementById('btn-menu-leave').click();
+    }
+    return;
+  }
+
+  if (e.code === 'KeyT') {
+    e.preventDefault();
+    hudChatPanel.classList.remove('hidden');
+    chatInput.focus();
   }
 });
 
