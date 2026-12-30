@@ -16,6 +16,7 @@ export class IslandWorld {
     this.onFruitCollect = options.onFruitCollect || (() => {});
 
     this.disposed = false;
+    this.isReady = false;
     this.clock = new THREE.Clock();
     this.animFrameId = null;
 
@@ -23,8 +24,8 @@ export class IslandWorld {
     this.isDragging = false;
     this.lastPointer = { x: 0, y: 0 };
     this.playerYaw = 0;
-    this.cameraPitch = 0.36;
-    this.cameraDist = 6.8;
+    this.cameraPitch = 0.34;
+    this.cameraDist = 6.5;
 
     this.playerGroup = new THREE.Group();
     this.playerModel = null;
@@ -34,6 +35,7 @@ export class IslandWorld {
     this.isGrounded = true;
     this.isDead = false;
     this.deathTimer = 0;
+    this.onReady = options.onReady || (() => {});
 
     this.health = 100;
     this.energy = 100;
@@ -43,6 +45,7 @@ export class IslandWorld {
 
     this.fruits = [];
     this.trees = [];
+    this.colliders = [];
 
     this._initScene();
     this._buildIsland();
@@ -62,12 +65,16 @@ export class IslandWorld {
 
     this.camera = new THREE.PerspectiveCamera(58, w / h, 0.1, 260);
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: 'high-performance',
+    });
+    // Cap pixelRatio for smooth performance on low-end devices
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     this.renderer.setSize(w, h);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
     const hemi = new THREE.HemisphereLight(0xdff4ff, 0x3b6e3c, 0.95);
@@ -76,7 +83,7 @@ export class IslandWorld {
     const sun = new THREE.DirectionalLight(0xfff6d6, 1.8);
     sun.position.set(28, 45, 22);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(512, 512);
     sun.shadow.camera.near = 5;
     sun.shadow.camera.far = 130;
     const d = 48;
@@ -87,7 +94,19 @@ export class IslandWorld {
     this.scene.add(sun);
 
     this.scene.add(this.playerGroup);
-    this.playerGroup.position.set(SPAWN_POINT.x, SPAWN_POINT.y, SPAWN_POINT.z);
+    this.playerGroup.position.set(SPAWN_POINT.x, this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z), SPAWN_POINT.z);
+  }
+
+  /**
+   * Fast O(1) ground surface height lookup so shoes never sink into terrain.
+   */
+  _getGroundHeight(x, z) {
+    const r = Math.hypot(x, z);
+    if (r <= 2.05) return 0.21;
+    if (r <= 7.6) return 0.16;
+    if (Math.abs(x) <= 2.0 && z >= ISLAND_RADIUS - 2 && z <= ISLAND_RADIUS + 10) return 0.23;
+    if (r <= ISLAND_RADIUS - 4.0) return 0.11;
+    return 0.06;
   }
 
   _buildIsland() {
@@ -189,6 +208,7 @@ export class IslandWorld {
       group.position.set(x, 0, z);
       this.scene.add(group);
       this.trees.push({ x, z });
+      this.colliders.push({ x, z, radius: 0.95 });
     });
 
     // Small island outpost / patrol house
@@ -212,6 +232,7 @@ export class IslandWorld {
 
     house.position.set(-14, 0, 2);
     this.scene.add(house);
+    this.colliders.push({ x: -14, z: 2, radius: 3.4 });
   }
 
   _spawnFruits(count) {
@@ -236,8 +257,10 @@ export class IslandWorld {
   _placeFruitRandomly(mesh) {
     const angle = Math.random() * Math.PI * 2;
     const dist = 5 + Math.random() * (ISLAND_RADIUS - 10);
-    // Rest firmly on the ground (sphere radius = 0.42)
-    mesh.position.set(Math.cos(angle) * dist, 0.42, Math.sin(angle) * dist);
+    const x = Math.cos(angle) * dist;
+    const z = Math.sin(angle) * dist;
+    const groundY = this._getGroundHeight(x, z);
+    mesh.position.set(x, groundY + 0.42, z);
   }
 
   async _loadPlayer() {
@@ -246,21 +269,28 @@ export class IslandWorld {
       if (this.disposed) return;
 
       this.playerModel = model;
-      this.bones = this._findRigBones(model);
       this.playerGroup.add(model);
+      this.playerGroup.updateMatrixWorld(true);
+      this.bones = this._setupRigBones(model);
+      this._applyIdlePose(0);
 
       if (animations.length > 0) {
         this.mixer = new THREE.AnimationMixer(model);
         const action = this.mixer.clipAction(animations[0]);
         action.play();
       }
+
+      this.isReady = true;
+      this.onReady();
     } catch (err) {
       console.error('Failed to load player GLB in island:', err);
+      this.isReady = true;
+      this.onReady();
     }
   }
 
-  _findRigBones(root) {
-    const keys = {
+  _setupRigBones(root) {
+    const tokens = {
       leftArm: 'leftarm',
       rightArm: 'rightarm',
       leftForeArm: 'leftforearm',
@@ -275,23 +305,71 @@ export class IslandWorld {
     root.traverse((obj) => {
       if (!obj.isBone) return;
       const n = obj.name.toLowerCase();
-      for (const [key, token] of Object.entries(keys)) {
+      for (const [key, token] of Object.entries(tokens)) {
         if (!bones[key] && n.endsWith(token)) {
-          bones[key] = {
-            bone: obj,
-            rest: obj.quaternion.clone(),
-          };
+          bones[key] = { bone: obj, rest: obj.quaternion.clone() };
         }
       }
     });
+
+    const computeArmDownQuat = (armEntry, foreArmEntry, sideSign) => {
+      if (!armEntry || !foreArmEntry) return new THREE.Quaternion();
+      const p0 = new THREE.Vector3();
+      const p1 = new THREE.Vector3();
+      armEntry.bone.getWorldPosition(p0);
+      foreArmEntry.bone.getWorldPosition(p1);
+      const currentDir = p1.sub(p0).normalize();
+      const targetDir = new THREE.Vector3(sideSign * 0.14, -1, 0.04).normalize();
+      const worldDelta = new THREE.Quaternion().setFromUnitVectors(currentDir, targetDir);
+
+      const parentWorldQuat = new THREE.Quaternion();
+      if (armEntry.bone.parent) {
+        armEntry.bone.parent.getWorldQuaternion(parentWorldQuat);
+      }
+      const armWorldRest = parentWorldQuat.clone().multiply(armEntry.rest);
+      return armWorldRest.clone().invert().multiply(worldDelta).multiply(armWorldRest);
+    };
+
+    const computeLocalSwingAxis = (entry, worldAxis) => {
+      if (!entry) return new THREE.Vector3(1, 0, 0);
+      const worldQuat = new THREE.Quaternion();
+      entry.bone.getWorldQuaternion(worldQuat);
+      return worldAxis.clone().applyQuaternion(worldQuat.invert()).normalize();
+    };
+
+    bones.leftArmDown = computeArmDownQuat(bones.leftArm, bones.leftForeArm, 1);
+    bones.rightArmDown = computeArmDownQuat(bones.rightArm, bones.rightForeArm, -1);
+
+    const worldRight = new THREE.Vector3(1, 0, 0);
+    bones.leftArmSwingAxis = computeLocalSwingAxis(bones.leftArm, worldRight);
+    bones.rightArmSwingAxis = computeLocalSwingAxis(bones.rightArm, worldRight);
+    bones.leftLegSwingAxis = computeLocalSwingAxis(bones.leftUpLeg, worldRight);
+    bones.rightLegSwingAxis = computeLocalSwingAxis(bones.rightUpLeg, worldRight);
+    bones.leftKneeAxis = computeLocalSwingAxis(bones.leftLeg, worldRight);
+    bones.rightKneeAxis = computeLocalSwingAxis(bones.rightLeg, worldRight);
+    bones.spineAxis = computeLocalSwingAxis(bones.spine, worldRight);
+
     return bones;
   }
 
-  _poseBone(entry, rx = 0, ry = 0, rz = 0) {
-    if (!entry) return;
-    const euler = new THREE.Euler(rx, ry, rz, 'XYZ');
-    const delta = new THREE.Quaternion().setFromEuler(euler);
-    entry.bone.quaternion.copy(entry.rest).multiply(delta);
+  _applyIdlePose(elapsed) {
+    if (!this.bones) return;
+    if (this.bones.leftArm) {
+      this.bones.leftArm.bone.quaternion.copy(this.bones.leftArm.rest).multiply(this.bones.leftArmDown);
+    }
+    if (this.bones.rightArm) {
+      this.bones.rightArm.bone.quaternion.copy(this.bones.rightArm.rest).multiply(this.bones.rightArmDown);
+    }
+    if (this.bones.leftForeArm) this.bones.leftForeArm.bone.quaternion.copy(this.bones.leftForeArm.rest);
+    if (this.bones.rightForeArm) this.bones.rightForeArm.bone.quaternion.copy(this.bones.rightForeArm.rest);
+    if (this.bones.leftUpLeg) this.bones.leftUpLeg.bone.quaternion.copy(this.bones.leftUpLeg.rest);
+    if (this.bones.rightUpLeg) this.bones.rightUpLeg.bone.quaternion.copy(this.bones.rightUpLeg.rest);
+    if (this.bones.leftLeg) this.bones.leftLeg.bone.quaternion.copy(this.bones.leftLeg.rest);
+    if (this.bones.rightLeg) this.bones.rightLeg.bone.quaternion.copy(this.bones.rightLeg.rest);
+    if (this.bones.spine) {
+      const breath = new THREE.Quaternion().setFromAxisAngle(this.bones.spineAxis, Math.sin(elapsed * 1.8) * 0.015);
+      this.bones.spine.bone.quaternion.copy(this.bones.spine.rest).multiply(breath);
+    }
   }
 
   respawn() {
@@ -363,7 +441,8 @@ export class IslandWorld {
         this.energy = 100;
         this.velocityY = 0;
         this.isGrounded = true;
-        this.playerGroup.position.set(SPAWN_POINT.x, SPAWN_POINT.y, SPAWN_POINT.z);
+        const spawnY = this._getGroundHeight(SPAWN_POINT.x, SPAWN_POINT.z);
+        this.playerGroup.position.set(SPAWN_POINT.x, spawnY, SPAWN_POINT.z);
         if (this.playerModel) {
           this.playerModel.rotation.set(0, 0, 0);
           this.playerModel.position.y = 0;
@@ -378,6 +457,8 @@ export class IslandWorld {
       });
       return;
     }
+
+    if (!this.isReady) return;
 
     let forward = 0;
     let turn = 0;
@@ -405,7 +486,6 @@ export class IslandWorld {
 
     if (forward !== 0) {
       const speed = isSprinting ? 11.5 : forward < 0 ? 4.6 : 6.8;
-      // Forward is -Z in local character space when rotation.y = 0
       this.playerGroup.position.x -= Math.sin(this.playerYaw) * forward * speed * delta;
       this.playerGroup.position.z -= Math.cos(this.playerYaw) * forward * speed * delta;
 
@@ -415,45 +495,70 @@ export class IslandWorld {
         this.playerGroup.position.x *= maxR / r;
         this.playerGroup.position.z *= maxR / r;
       }
-    }
 
-    // Keep feet planted on ground unless jumping; animate limbs naturally without bouncing
-    if (this.playerModel && this.bones) {
-      this.playerModel.position.y = 0;
-      if (isMoving) {
-        const freq = isSprinting ? 13 : 8.5;
-        const dir = forward < 0 ? -1 : 1;
-        const swing = Math.sin(elapsed * freq) * dir;
-        const legAmp = isSprinting ? 0.72 : 0.48;
-        const armAmp = isSprinting ? 0.75 : 0.45;
-
-        // Lower arms from T-pose (x ~ 1.15) and swing forward/back (z)
-        this._poseBone(this.bones.leftArm, 1.15, 0, swing * armAmp);
-        this._poseBone(this.bones.rightArm, 1.15, 0, -swing * armAmp);
-        this._poseBone(this.bones.leftForeArm, 0.35 + Math.max(0, -swing) * 0.45, 0, 0);
-        this._poseBone(this.bones.rightForeArm, 0.35 + Math.max(0, swing) * 0.45, 0, 0);
-
-        // Swing thighs and bend knees naturally
-        this._poseBone(this.bones.leftUpLeg, -swing * legAmp, 0, 0);
-        this._poseBone(this.bones.rightUpLeg, swing * legAmp, 0, 0);
-        this._poseBone(this.bones.leftLeg, Math.max(0, swing) * 0.65, 0, 0);
-        this._poseBone(this.bones.rightLeg, Math.max(0, -swing) * 0.65, 0, 0);
-        this._poseBone(this.bones.spine, isSprinting ? 0.16 : 0.08, swing * 0.06, 0);
-      } else {
-        // Relaxed standing pose (arms down at sides, no T-pose, no bounce)
-        this._poseBone(this.bones.leftArm, 1.18, 0, 0.05);
-        this._poseBone(this.bones.rightArm, 1.18, 0, -0.05);
-        this._poseBone(this.bones.leftForeArm, 0.18, 0, 0);
-        this._poseBone(this.bones.rightForeArm, 0.18, 0, 0);
-        this._poseBone(this.bones.leftUpLeg, 0, 0, 0);
-        this._poseBone(this.bones.rightUpLeg, 0, 0, 0);
-        this._poseBone(this.bones.leftLeg, 0, 0, 0);
-        this._poseBone(this.bones.rightLeg, 0, 0, 0);
-        this._poseBone(this.bones.spine, Math.sin(elapsed * 1.8) * 0.015, 0, 0);
+      const playerRadius = 0.45;
+      for (const c of this.colliders) {
+        const dx = this.playerGroup.position.x - c.x;
+        const dz = this.playerGroup.position.z - c.z;
+        const dist = Math.hypot(dx, dz);
+        const minDist = c.radius + playerRadius;
+        if (dist < minDist && dist > 0.0001) {
+          this.playerGroup.position.x = c.x + (dx / dist) * minDist;
+          this.playerGroup.position.z = c.z + (dz / dist) * minDist;
+        }
       }
     }
 
-    // Jump & gravity
+    if (this.playerModel && this.bones) {
+      this.playerModel.position.y = 0;
+      if (isMoving) {
+        const freq = isSprinting ? 12.5 : 8.5;
+        const dir = forward < 0 ? -1 : 1;
+        const swing = Math.sin(elapsed * freq) * dir;
+        const legAmp = isSprinting ? 0.7 : 0.48;
+        const armAmp = isSprinting ? 0.72 : 0.45;
+
+        if (this.bones.leftArm) {
+          const swingQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftArmSwingAxis, swing * armAmp);
+          this.bones.leftArm.bone.quaternion
+            .copy(this.bones.leftArm.rest)
+            .multiply(this.bones.leftArmDown)
+            .multiply(swingQ);
+        }
+        if (this.bones.rightArm) {
+          const swingQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightArmSwingAxis, -swing * armAmp);
+          this.bones.rightArm.bone.quaternion
+            .copy(this.bones.rightArm.rest)
+            .multiply(this.bones.rightArmDown)
+            .multiply(swingQ);
+        }
+        if (this.bones.leftUpLeg) {
+          const legQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftLegSwingAxis, -swing * legAmp);
+          this.bones.leftUpLeg.bone.quaternion.copy(this.bones.leftUpLeg.rest).multiply(legQ);
+        }
+        if (this.bones.rightUpLeg) {
+          const legQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightLegSwingAxis, swing * legAmp);
+          this.bones.rightUpLeg.bone.quaternion.copy(this.bones.rightUpLeg.rest).multiply(legQ);
+        }
+        if (this.bones.leftLeg) {
+          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.leftKneeAxis, Math.max(0, swing) * 0.6);
+          this.bones.leftLeg.bone.quaternion.copy(this.bones.leftLeg.rest).multiply(kneeQ);
+        }
+        if (this.bones.rightLeg) {
+          const kneeQ = new THREE.Quaternion().setFromAxisAngle(this.bones.rightKneeAxis, Math.max(0, -swing) * 0.6);
+          this.bones.rightLeg.bone.quaternion.copy(this.bones.rightLeg.rest).multiply(kneeQ);
+        }
+        if (this.bones.spine) {
+          const leanQ = new THREE.Quaternion().setFromAxisAngle(this.bones.spineAxis, isSprinting ? -0.15 : -0.07);
+          this.bones.spine.bone.quaternion.copy(this.bones.spine.rest).multiply(leanQ);
+        }
+      } else {
+        this._applyIdlePose(elapsed);
+      }
+    }
+
+    const groundY = this._getGroundHeight(this.playerGroup.position.x, this.playerGroup.position.z);
+
     if (this.keys.has('Space') && this.isGrounded) {
       this.velocityY = 8.8;
       this.isGrounded = false;
@@ -462,11 +567,13 @@ export class IslandWorld {
     if (!this.isGrounded) {
       this.velocityY -= 22 * delta;
       this.playerGroup.position.y += this.velocityY * delta;
-      if (this.playerGroup.position.y <= 0) {
-        this.playerGroup.position.y = 0;
+      if (this.playerGroup.position.y <= groundY) {
+        this.playerGroup.position.y = groundY;
         this.velocityY = 0;
         this.isGrounded = true;
       }
+    } else {
+      this.playerGroup.position.y = groundY;
     }
 
     // Fruits sit on the ground (no floating/bouncing)

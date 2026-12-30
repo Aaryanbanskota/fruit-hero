@@ -172,11 +172,17 @@ function enterIsland(role) {
     text: `${state.avatar.name} (${role}) joined the island.`,
   });
 
+  const loadingOverlay = document.getElementById('island-loading-overlay');
+  loadingOverlay.classList.remove('hidden');
+
   const host = document.getElementById('island-canvas-container');
   const minimap = document.getElementById('hud-minimap');
   state.islandWorld = new IslandWorld(host, minimap, {
     avatar: state.avatar,
     role,
+    onReady: () => {
+      loadingOverlay.classList.add('hidden');
+    },
     onFruitCollect: (count) => {
       hudFruitCount.textContent = String(count);
     },
@@ -450,31 +456,30 @@ document.querySelectorAll('[data-close-modal]').forEach((btn) => {
   });
 });
 
-// Island HUD controls
-document.getElementById('btn-hud-home').addEventListener('click', () => {
+// Island HUD controls: Home opens the Home overlay (Home, Setting, Help, Profile, R/L/Esc)
+const confirmModalTitle = document.getElementById('confirm-modal-title');
+let pendingConfirmAction = null;
+
+function openConfirmPrompt(title, onYes) {
+  confirmModalTitle.textContent = title;
+  pendingConfirmAction = onYes;
   openModal(modalHomeConfirm);
-});
+}
 
-document.getElementById('btn-confirm-leave').addEventListener('click', () => {
-  closeModal(modalHomeConfirm);
-  showScreen('landing');
-});
+document.getElementById('btn-hud-home').addEventListener('click', openGameMenu);
 
-document.getElementById('btn-confirm-refresh').addEventListener('click', () => {
+document.getElementById('btn-confirm-yes').addEventListener('click', () => {
   closeModal(modalHomeConfirm);
-  if (state.islandWorld) {
-    state.islandWorld.dispose();
-    state.islandWorld = null;
+  if (pendingConfirmAction) {
+    const fn = pendingConfirmAction;
+    pendingConfirmAction = null;
+    fn();
   }
-  enterIsland(state.role);
 });
 
-document.getElementById('btn-confirm-respawn').addEventListener('click', () => {
+document.getElementById('btn-confirm-cancel').addEventListener('click', () => {
+  pendingConfirmAction = null;
   closeModal(modalHomeConfirm);
-  if (state.islandWorld) {
-    state.islandWorld.respawn();
-    appendChatMessage('system', `${state.avatar.name} died and respawned at the Spawn Point.`);
-  }
 });
 
 document.getElementById('btn-hud-chat').addEventListener('click', () => {
@@ -517,11 +522,11 @@ function openGameMenu() {
   openModal(modalGameMenu);
 }
 
-document.getElementById('btn-hud-menu').addEventListener('click', openGameMenu);
+// Menu button is reserved for a different purpose — currently left blank
+document.getElementById('btn-hud-menu').addEventListener('click', () => {});
 
 document.getElementById('btn-menu-home').addEventListener('click', () => {
-  closeModal(modalGameMenu);
-  openModal(modalHomeConfirm);
+  menuInfoBox.classList.add('hidden');
 });
 
 document.getElementById('btn-menu-settings').addEventListener('click', () => {
@@ -535,16 +540,20 @@ document.getElementById('btn-menu-help').addEventListener('click', () => {
 });
 
 document.getElementById('btn-menu-respawn').addEventListener('click', () => {
-  closeModal(modalGameMenu);
-  if (state.islandWorld) {
-    state.islandWorld.respawn();
-    appendChatMessage('system', `${state.avatar.name} reset and respawned at the Spawn Point.`);
-  }
+  openConfirmPrompt('Are you sure you want to reset the character?', () => {
+    closeModal(modalGameMenu);
+    if (state.islandWorld) {
+      state.islandWorld.respawn();
+      appendChatMessage('system', `${state.avatar.name} reset and respawned at the Spawn Point.`);
+    }
+  });
 });
 
 document.getElementById('btn-menu-leave').addEventListener('click', () => {
-  closeModal(modalGameMenu);
-  showScreen('landing');
+  openConfirmPrompt('Are you sure you want to leave?', () => {
+    closeModal(modalGameMenu);
+    showScreen('landing');
+  });
 });
 
 document.getElementById('btn-menu-resume').addEventListener('click', () => {

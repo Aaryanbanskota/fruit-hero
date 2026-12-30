@@ -112,6 +112,18 @@
     <script>
       const HARDCODED_LOGS = [
         {
+          timestamp: '2026-12-30 21:44 +05:45',
+          tag: 'Rig / Hitbox / UI',
+          title: 'Phase 5: World-Space Arm Lowering, Ground Hitbox, Loading Screen & Home Overlay Flow',
+          items: [
+            'Fixed arm lowering from Mixamo T-pose using exact world-to-local vector alignment and local X-axis forward/back running swings (no chicken-wing twist).',
+            'Added O(1) ground surface height hitbox and tree/house cylinder colliders so shoes sit on top of terrain and never sink.',
+            'Optimized WebGLRenderer (capped pixelRatio 1.5, BasicShadowMap 512px, high-performance mode) for smooth FPS on low-end devices.',
+            'Added Island loading screen (#island-loading-overlay) that stays visible until karma-thapa-small.glb finishes loading.',
+            'Moved Home overlay (Home, Setting, Help, Profile, [R] Reset character, [L] Leave, [Esc] Resume) to the Home button with Yes/Cancel prompts for Leave & Reset, instant Resume, and left Menu blank.'
+          ]
+        },
+        {
           timestamp: '2026-12-30 21:35 +05:45',
           tag: 'Animation / Camera',
           title: 'Phase 4: Mixamo Limb Animation, Gravity Fix, Back-Locked Camera, Custom Scrollbar & Menu UI',

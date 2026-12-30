@@ -126,6 +126,16 @@
     <section id="screen-island" class="screen">
       <div id="island-canvas-container" class="island-canvas-host"></div>
 
+      <!-- Loading Screen while Island & Character GLB load -->
+      <div id="island-loading-overlay" class="island-loading-overlay">
+        <img src="/logo.png" alt="Fruit Hero" class="loading-logo" />
+        <div class="loading-title">FRUIT HERO</div>
+        <div class="loading-bar-track">
+          <div class="loading-bar-fill"></div>
+        </div>
+        <p class="loading-subtitle">Loading Island &amp; Character...</p>
+      </div>
+
       <!-- Top-left: Home + Chat + Minimap -->
       <div class="hud-top-left">
         <div class="hud-top-buttons">
@@ -299,11 +309,11 @@
       </div>
     </div>
 
-    <!-- MODAL: IN-GAME MENU -->
+    <!-- MODAL: HOME OVERLAY (Home, Setting, Help, Profile, R/L/Esc) -->
     <div id="modal-game-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="game-menu-card">
         <div class="game-menu-nav">
-          <button id="btn-menu-home" class="menu-nav-btn" type="button">
+          <button id="btn-menu-home" class="menu-nav-btn active" type="button">
             <span>&#127968;</span>
             <span>Home</span>
           </button>
@@ -344,18 +354,16 @@
       </div>
     </div>
 
-    <!-- MODAL: HOME LEAVE CONFIRMATION -->
+    <!-- MODAL: CONFIRMATION PROMPT (Leave / Reset Character) -->
     <div id="modal-home-confirm" class="modal-backdrop hidden" role="dialog" aria-modal="true">
       <div class="modal-card compact">
         <div class="modal-header">
-          <h2>Are you sure you want to leave?</h2>
+          <h2 id="confirm-modal-title">Are you sure you want to leave?</h2>
           <button class="modal-close" data-close-modal="modal-home-confirm" type="button">&times;</button>
         </div>
-        <p class="modal-subtitle">Choose an action below:</p>
-        <div class="menu-actions">
-          <button id="btn-confirm-leave" class="btn-danger full-width" type="button">Leave</button>
-          <button id="btn-confirm-refresh" class="btn-secondary full-width" type="button">Refresh</button>
-          <button id="btn-confirm-respawn" class="btn-primary full-width" type="button">Respawn</button>
+        <div class="menu-actions" style="flex-direction:row;">
+          <button id="btn-confirm-yes" class="btn-danger full-width" type="button">Yes</button>
+          <button id="btn-confirm-cancel" class="btn-secondary full-width" type="button">Cancel</button>
         </div>
       </div>
     </div>
