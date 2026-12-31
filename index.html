@@ -2,11 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Fruit Hero</title>
     <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/character/ui/creatorStyles.css" />
   </head>
   <body>
+    <!-- PROCEDURAL CHARACTER CREATOR STUDIO -->
+    <section id="screen-creator" class="cc-screen hidden"></section>
     <!-- 1. LANDING PAGE -->
     <section id="screen-landing" class="screen active">
       <aside class="landing-sidebar">
@@ -191,11 +194,36 @@
         </form>
       </div>
 
-      <!-- Active Quest Box (top-center) -->
-      <div id="hud-quest-box" class="hud-quest-box hidden">
-        <div class="quest-box-title" id="quest-box-title">Quest</div>
-        <div class="quest-box-target" id="quest-box-target">Defeat: 0 / 4</div>
-        <div class="quest-box-rewards" id="quest-box-rewards">Reward: 0 XP &bull; 0 Coins</div>
+      <!-- Active Quest Box (left, above Menu — Figma ref) -->
+      <div id="hud-quest-box" class="hud-quest-box figma-quest-box hidden">
+        <div class="fq-header">
+          <span class="fq-title" id="quest-box-title">Defeat 4 Bandits</span>
+          <button id="btn-quest-collapse" class="fq-collapse-btn" type="button" title="Toggle Quest"></button>
+        </div>
+        <div id="fq-body" class="fq-body">
+          <div class="fq-target-label" id="quest-box-target-name">Bandits</div>
+          <div class="fq-progress-row">
+            <span class="fq-progress-count" id="quest-box-target">0/4</span>
+            <div class="fq-progress-track">
+              <div class="fq-progress-fill" id="quest-box-fill" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="fq-rewards-row" id="quest-box-rewards">
+            <span class="fq-reward-cash">
+              <img src="/money-nobg.png" class="fq-reward-img" alt="Cash" />
+              <strong id="quest-reward-cash">$0</strong>
+            </span>
+            <span class="fq-reward-xp">
+              <img src="/exp-nobg.png" class="fq-reward-img" alt="EXP" />
+              <strong id="quest-reward-xp">0 exp</strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Floating Combo Damage Counter above HP bar (Figma ref) -->
+      <div id="hud-damage-counter" class="hud-damage-counter hidden">
+        <span id="hud-damage-val">0</span>
       </div>
 
       <!-- Level Up Banner -->
@@ -253,51 +281,57 @@
       <!-- Alternating Right/Left Reward & Level-Up Feed -->
       <div id="reward-feed" class="reward-feed"></div>
 
-      <!-- Combat Skills Panel (visible when [1] Combat is selected) -->
-      <div id="combat-skills-panel" class="combat-skills-panel hidden">
-        <div class="mastery-readout">
-          <div>Combat Mastery: <strong id="ui-combat-mastery">1</strong></div>
-          <div>Fruit Mastery: <strong id="ui-fruit-mastery">1</strong></div>
+      <!-- Combat Skills Panel (Bottom-Right — Figma ref) -->
+      <div id="combat-skills-panel" class="figma-skills-wrap hidden">
+        <div class="fsk-mastery-head">Mastery <span id="ui-active-mastery">1</span></div>
+        <div class="fsk-mastery-track">
+          <div id="ui-mastery-fill" class="fsk-mastery-fill" style="width: 35%"></div>
+          <div class="fsk-mastery-ticks"></div>
         </div>
-        <div class="skill-row">
-          <svg class="skill-svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="6" y="3" width="12" height="18" rx="6"/>
-            <line x1="12" y1="3" x2="12" y2="10"/>
-          </svg>
-          <div class="skill-info">
-            <div class="skill-name">Normal Attack</div>
+        <div class="fsk-card">
+          <div class="fsk-card-header">
+            <div id="fsk-weapon-icon" class="fsk-weapon-icon"></div>
+            <span id="fsk-weapon-name" class="fsk-weapon-name">Combat</span>
           </div>
-        </div>
-        <div id="skill-row-z" class="skill-row">
-          <span class="skill-key">Z</span>
-          <div class="skill-info">
-            <div class="skill-name">Quick Tackle</div>
-            <div class="skill-mastery">Mastery 1</div>
-          </div>
-        </div>
-        <div id="skill-row-x" class="skill-row locked">
-          <span class="skill-key">X</span>
-          <div class="skill-info">
-            <div class="skill-name">Ground Smash</div>
-            <div class="skill-mastery">Mastery 20</div>
-          </div>
+          <div id="fsk-rows" class="fsk-rows"></div>
         </div>
       </div>
 
-      <!-- Combat Hotbar (bottom-center) -->
-      <div class="hud-hotbar">
-        <button id="btn-slot-combat" class="hotbar-slot" type="button" title="Toggle Combat (Key 1)">
+      <!-- Mobile Touch Controls (Joystick + Action Buttons) -->
+      <div id="hud-mobile-controls" class="hud-mobile-controls">
+        <div id="mobile-joystick" class="mobile-joystick">
+          <div id="mobile-joy-knob" class="mobile-joy-knob"></div>
+        </div>
+        <div class="mobile-action-pad">
+          <button id="btn-mob-attack" class="mob-act-btn mob-primary" type="button">ATK</button>
+          <button id="btn-mob-jump" class="mob-act-btn" type="button">JUMP</button>
+          <button id="btn-mob-sprint" class="mob-act-btn" type="button">DASH</button>
+          <button id="btn-mob-z" class="mob-act-btn mob-skill" type="button">Z</button>
+          <button id="btn-mob-x" class="mob-act-btn mob-skill" type="button">X</button>
+          <button id="btn-mob-c" class="mob-act-btn mob-skill" type="button">C</button>
+        </div>
+      </div>
+
+      <!-- 4-Slot Hotbar (Bottom-Center — Figma ref with uploaded images) -->
+      <div class="hud-hotbar figma-hotbar">
+        <button id="btn-slot-combat" class="hotbar-slot figma-slot" data-weapon="combat" type="button" title="Combat (Key 1)">
           <span class="hotbar-key">1</span>
-          <span class="hotbar-name">Combat</span>
+          <img src="/Combat.webp" class="fslot-img" alt="Combat" />
+        </button>
+        <button id="btn-slot-fruit" class="hotbar-slot figma-slot" data-weapon="fruit" type="button" title="Rocket Fruit (Key 2)">
+          <span class="hotbar-key">2</span>
+          <img src="/Rocket_Fruit.webp" class="fslot-img" alt="Rocket Fruit" />
+        </button>
+        <button id="btn-slot-sword" class="hotbar-slot figma-slot" data-weapon="sword" type="button" title="Cutlass (Key 3)">
+          <span class="hotbar-key">3</span>
+          <img src="/Cutlass.webp" class="fslot-img" alt="Cutlass" />
+        </button>
+        <button id="btn-slot-gun" class="hotbar-slot figma-slot" data-weapon="gun" type="button" title="Slingshot (Key 4)">
+          <span class="hotbar-key">4</span>
+          <img src="/Slingshot.webp" class="fslot-img" alt="Slingshot" />
         </button>
       </div>
 
-      <!-- Bottom-right: Controls hint -->
-      <div class="hud-bottom-right">
-        <div class="controls-hint">
-          WASD Move &bull; Q Sprint &bull; 1 Combat &bull; Click/F Punch &bull; E Quest &bull; Space Jump
-        </div>
-      </div>
     </section>
 
     <!-- MODAL: JOIN / CREATE SERVER -->
@@ -544,14 +578,45 @@
       </div>
     </div>
 
-    <!-- MODAL: QUEST GIVER NPC -->
-    <div id="modal-quest" class="quest-dialogue-overlay hidden" role="dialog" aria-modal="true">
-      <div class="quest-dialogue-banner">
-        <div class="qd-title">Quest</div>
-        <div class="qd-sub">~ Quest Giver ~</div>
-        <div class="qd-prompt">Please select a quest.</div>
+    <!-- MODAL: WORLD WARP (Portal Fruit Destination Selector) -->
+    <div id="modal-world-warp" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="blox-shop-card" style="width:min(420px,92vw);">
+        <div class="blox-shop-header" style="display:flex;justify-content:space-between;align-items:center;">
+          <span>World Warp &bull; Select Island</span>
+          <button id="btn-warp-close" class="blox-shop-exit-btn" type="button" style="padding:3px 12px;">&times;</button>
+        </div>
+        <div class="blox-shop-list" style="padding:10px;gap:8px;">
+          <button class="fnpc-choice-btn warp-dest-btn" data-island="starter" type="button">Starter Pirate Island</button>
+          <button class="fnpc-choice-btn warp-dest-btn" data-island="jungle" type="button">Jungle Island</button>
+          <button class="fnpc-choice-btn warp-dest-btn" data-island="marine" type="button">Marine Fort</button>
+        </div>
       </div>
-      <div id="quest-list" class="quest-dialogue-options"></div>
+    </div>
+
+    <!-- MODAL: BLOX-STYLE DEALER SHOP (Fruit Trader / Sword Dealer / Boat Dealer) -->
+    <div id="modal-dealer-shop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+      <div class="blox-shop-card">
+        <div class="blox-shop-header">
+          <span id="blox-shop-title">New fruits in 0:01:13:32</span>
+        </div>
+        <div id="blox-shop-list" class="blox-shop-list"></div>
+        <div class="blox-shop-footer">
+          <span id="blox-shop-notice" class="blox-shop-notice">Purchased fruits will directly replace your current fruit.</span>
+          <button id="btn-blox-shop-exit" class="blox-shop-exit-btn" type="button">Exit</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: QUEST GIVER NPC (Figma Dialogue Banner + Right Choice Buttons) -->
+    <div id="modal-quest" class="quest-dialogue-overlay figma-npc-overlay hidden" role="dialog" aria-modal="true">
+      <div id="quest-list" class="fnpc-choices"></div>
+      <div class="fnpc-dialogue-banner">
+        <div class="fnpc-name-tag" id="fnpc-name-tag">Village Chief</div>
+        <p class="fnpc-dialogue-text" id="fnpc-dialogue-text">
+          Hey there! There are some pirates bullying us, can you help us? I will give you
+          <span class="fnpc-cash">$1000</span> and <span class="fnpc-xp">20000 exp</span>
+        </p>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

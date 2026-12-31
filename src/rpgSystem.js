@@ -24,6 +24,26 @@ export const QUEST_TEMPLATES = [
     rewardCoins: 350,
     minLevel: 10,
   },
+  {
+    id: 'quest-gorillas',
+    title: 'Jungle Monkeys',
+    targetType: 'gorilla',
+    targetName: 'Jungle Monkey',
+    requiredCount: 4,
+    rewardXp: 1600,
+    rewardCoins: 800,
+    minLevel: 15,
+  },
+  {
+    id: 'quest-marines',
+    title: 'Marine Fort',
+    targetType: 'marine_lt',
+    targetName: 'Marine Lieutenant',
+    requiredCount: 4,
+    rewardXp: 3500,
+    rewardCoins: 1800,
+    minLevel: 25,
+  },
 ];
 
 export const ENEMY_ARCHETYPES = {
@@ -53,6 +73,45 @@ export const ENEMY_ARCHETYPES = {
     // 4 Pirate Raiders in open space on the East side (Lv 10+)
     positions: [
       [45, -18], [55, -8], [48, 8], [58, 18],
+    ],
+  },
+  gorilla: {
+    type: 'gorilla',
+    name: 'Jungle Monkey',
+    tint: '#4E3222',
+    maxHp: 210,
+    damage: 15,
+    killXp: 260,
+    killCoins: 95,
+    minLevel: 15,
+    positions: [
+      [465, -245], [495, -245], [470, -275], [500, -275],
+    ],
+  },
+  marine_lt: {
+    type: 'marine_lt',
+    name: 'Marine Lieutenant',
+    tint: '#38bdf8',
+    maxHp: 340,
+    damage: 20,
+    killXp: 420,
+    killCoins: 160,
+    minLevel: 30,
+    positions: [
+      [-445, -265], [-475, -265], [-450, -295],
+    ],
+  },
+  vice_admiral: {
+    type: 'vice_admiral',
+    name: 'Vice Admiral',
+    tint: '#dc2626',
+    maxHp: 650,
+    damage: 32,
+    killXp: 950,
+    killCoins: 450,
+    minLevel: 50,
+    positions: [
+      [-460, -280],
     ],
   },
 };

@@ -13,10 +13,12 @@ import { AvatarPreviewStage } from './avatarPreview.js';
 import { IslandWorld } from './islandWorld.js';
 import { PlayerProgression, QUEST_TEMPLATES } from './rpgSystem.js';
 import { playClickSound } from './sound.js';
+import { CharacterCreatorUI } from './character/ui/characterCreator.js';
+import { getActiveCharacter, syncFromSupabase } from './character/storage/characterStore.js';
 
 const state = {
   screen: 'landing',
-  avatar: getSelectedAvatar(),
+  avatar: getActiveCharacter(),
   pendingServer: null,
   activeServer: null,
   role: 'thief',
@@ -100,8 +102,22 @@ function showScreen(name) {
     el.classList.toggle('active', key === name);
   });
 
-  if (state.previewStage) {
-    state.previewStage.setVisible(name === 'landing');
+  if (name === 'landing') {
+    if (!state.previewStage) {
+      state.previewStage = new AvatarPreviewStage(
+        document.getElementById('avatar-preview-container'),
+        state.avatar
+      );
+    } else {
+      state.previewStage.setVisible(true);
+    }
+  } else if (state.previewStage) {
+    if (name === 'island') {
+      state.previewStage.dispose();
+      state.previewStage = null;
+    } else {
+      state.previewStage.setVisible(false);
+    }
   }
 
   if (name !== 'island' && state.islandWorld) {
@@ -221,8 +237,32 @@ function updateQuestBoxUI() {
   }
   box.classList.remove('hidden');
   document.getElementById('quest-box-title').textContent = q.title;
-  document.getElementById('quest-box-target').textContent = `Defeat ${q.targetName}: ${q.progress} / ${q.requiredCount}`;
-  document.getElementById('quest-box-rewards').textContent = `Reward: +${q.rewardXp} XP • +${q.rewardCoins} Coins`;
+  document.getElementById('quest-box-target-name').textContent = q.targetName;
+  document.getElementById('quest-box-target').textContent = `${q.progress}/${q.requiredCount}`;
+  const pct = Math.min(100, Math.round((q.progress / Math.max(1, q.requiredCount)) * 100));
+  document.getElementById('quest-box-fill').style.width = `${pct}%`;
+  document.getElementById('quest-reward-cash').textContent = `$${q.rewardCoins}`;
+  document.getElementById('quest-reward-xp').textContent = `${q.rewardXp} exp`;
+}
+
+document.getElementById('btn-quest-collapse')?.addEventListener('click', () => {
+  document.getElementById('fq-body')?.classList.toggle('collapsed');
+});
+
+let comboDamageTotal = 0;
+let comboDamageTimer = null;
+function showComboDamage(amount) {
+  const el = document.getElementById('hud-damage-counter');
+  const valEl = document.getElementById('hud-damage-val');
+  if (!el || !valEl) return;
+  comboDamageTotal += amount;
+  valEl.textContent = comboDamageTotal;
+  el.classList.remove('hidden');
+  clearTimeout(comboDamageTimer);
+  comboDamageTimer = setTimeout(() => {
+    comboDamageTotal = 0;
+    el.classList.add('hidden');
+  }, 1600);
 }
 
 const SVG_ICONS = {
@@ -312,22 +352,31 @@ function renderStatsModal() {
 
 function openQuestModal() {
   const list = document.getElementById('quest-list');
+  const dialogueText = document.getElementById('fnpc-dialogue-text');
   list.innerHTML = '';
+
+  const available = QUEST_TEMPLATES.find((q) => state.progression.level >= q.minLevel && (!state.progression.activeQuest || state.progression.activeQuest.id !== q.id)) || QUEST_TEMPLATES[0];
+  if (dialogueText && available) {
+    dialogueText.innerHTML = `Hey there! There are some ${available.targetName.toLowerCase()} bullying us, can you help us? I will give you <span class="fnpc-cash">$${available.rewardCoins}</span> and <span class="fnpc-xp">${available.rewardXp} exp</span>`;
+  }
+
   QUEST_TEMPLATES.forEach((q) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = 'qd-option-btn';
+    btn.className = 'fnpc-choice-btn';
 
     const isActive = state.progression.activeQuest && state.progression.activeQuest.id === q.id;
     const locked = state.progression.level < q.minLevel;
     btn.disabled = isActive || locked;
-    const iconHtml = locked ? SVG_ICONS.lock : SVG_ICONS.sword;
+    const iconSvg = isActive || !locked
+      ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+      : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2.2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
     const labelText = isActive
       ? `${q.title} (Active)`
       : locked
         ? `${q.title} (Lv ${q.minLevel}+)`
-        : `${q.title} (+${q.rewardXp} XP, +$${q.rewardCoins})`;
-    btn.innerHTML = `${iconHtml}<span>${labelText}</span>`;
+        : `Accept Quest: ${q.title}`;
+    btn.innerHTML = `${iconSvg}<span>${labelText}</span>`;
 
     btn.addEventListener('click', () => {
       state.progression.acceptQuest(q.id);
@@ -341,8 +390,8 @@ function openQuestModal() {
 
   const nevermind = document.createElement('button');
   nevermind.type = 'button';
-  nevermind.className = 'qd-option-btn nevermind';
-  nevermind.innerHTML = `${SVG_ICONS.arrow}<span>Nevermind</span>`;
+  nevermind.className = 'fnpc-choice-btn';
+  nevermind.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Nevermind</span>';
   nevermind.addEventListener('click', () => closeModal(document.getElementById('modal-quest')));
   list.appendChild(nevermind);
 
@@ -449,6 +498,9 @@ function enterIsland(role) {
     onReady: () => {
       loadingOverlay.classList.add('hidden');
     },
+    onDamageDealt: (dmg) => {
+      showComboDamage(dmg);
+    },
     onNearQuestNpc: (isNear) => {
       state.nearQuestNpc = isNear;
       document.getElementById('btn-npc-interact').classList.toggle('hidden', !isNear);
@@ -504,12 +556,7 @@ function enterIsland(role) {
       document.getElementById('hud-xp-text').textContent = `${xp.toLocaleString()} / ${xpToNext.toLocaleString()}`;
       document.getElementById('hud-coins-val').textContent = coins.toLocaleString();
       document.getElementById('hud-frag-val').textContent = (fragments || 0).toLocaleString();
-      const xRow = document.getElementById('skill-row-x');
-      if (xRow) xRow.classList.toggle('locked', (combatMastery || 1) < 20);
-      const uiCombatMastery = document.getElementById('ui-combat-mastery');
-      const uiFruitMastery = document.getElementById('ui-fruit-mastery');
-      if (uiCombatMastery) uiCombatMastery.textContent = (combatMastery || 1).toLocaleString();
-      if (uiFruitMastery) uiFruitMastery.textContent = state.progression.fruitMastery.toLocaleString();
+      if (combatSelected) renderSkillPanel();
     },
   });
 }
@@ -701,9 +748,38 @@ inlineBtnEnter.addEventListener('click', () => {
   }
 });
 
+const characterCreator = new CharacterCreatorUI(
+  document.getElementById('screen-creator'),
+  {
+    onCharacterChanged: (cfg) => {
+      state.avatar = cfg;
+      landingAvatarName.textContent = cfg.name;
+      if (state.previewStage) {
+        state.previewStage.setAvatar(cfg);
+      }
+    },
+    onBack: (cfg) => {
+      state.avatar = cfg;
+      landingAvatarName.textContent = cfg.name;
+      if (state.previewStage) {
+        state.previewStage.setAvatar(cfg);
+        state.previewStage.setVisible(true);
+      }
+    },
+    onFinish: (cfg) => {
+      state.avatar = cfg;
+      landingAvatarName.textContent = cfg.name;
+      if (state.previewStage) {
+        state.previewStage.setAvatar(cfg);
+      }
+      goToRoleSelection(getRandomPublicServer());
+    },
+  }
+);
+
 document.getElementById('btn-change-avatar').addEventListener('click', () => {
-  renderAvatarGrid();
-  openModal(modalAvatar);
+  state.previewStage?.setVisible(false);
+  characterCreator.open(state.avatar);
 });
 
 document.getElementById('btn-role-back').addEventListener('click', () => {
@@ -1075,21 +1151,347 @@ document.getElementById('btn-open-stats').addEventListener('click', () => {
   openModal(document.getElementById('modal-stats'));
 });
 
-const btnSlotCombat = document.getElementById('btn-slot-combat');
-let combatSelected = false;
+const WEAPON_SKILL_DEFS = {
+  combat: {
+    name: 'Combat',
+    icon: '<img src="/Combat.webp" class="fsk-weapon-img" alt="Combat" />',
+    masteryKey: 'combatMastery',
+    skills: [
+      { key: 'Z', name: 'Quick Tackle', mas: 1 },
+      { key: 'X', name: 'Ground Smash', mas: 20 },
+      { key: 'C', name: 'Meteor Rush', mas: 50 },
+    ],
+  },
+  fruit: {
+    name: 'Rocket Fruit',
+    icon: '<img src="/Rocket_Fruit.webp" class="fsk-weapon-img" alt="Rocket Fruit" />',
+    masteryKey: 'fruitMastery',
+    skills: [
+      { key: 'Z', name: 'Missile Fist', mas: 1 },
+      { key: 'X', name: 'Rocket Blast', mas: 20 },
+      { key: 'C', name: 'Air Crash', mas: 50 },
+    ],
+  },
+  sword: {
+    name: 'Cutlass',
+    icon: '<img src="/Cutlass.webp" class="fsk-weapon-img" alt="Cutlass" />',
+    masteryKey: 'combatMastery',
+    skills: [
+      { key: 'Z', name: 'Wind Slash', mas: 1 },
+      { key: 'X', name: 'Crescent Wave', mas: 20 },
+      { key: 'C', name: 'Pirate Finisher', mas: 50 },
+    ],
+  },
+  gun: {
+    name: 'Slingshot',
+    icon: '<img src="/Slingshot.webp" class="fsk-weapon-img" alt="Slingshot" />',
+    masteryKey: 'combatMastery',
+    skills: [
+      { key: 'Z', name: 'Rapid Pellet', mas: 1 },
+      { key: 'X', name: 'Explosive Shot', mas: 20 },
+      { key: 'C', name: 'Scatter Volley', mas: 50 },
+    ],
+  },
+};
 
-function toggleCombat(forceValue) {
-  combatSelected = typeof forceValue === 'boolean' ? forceValue : !combatSelected;
-  btnSlotCombat.classList.toggle('active', combatSelected);
+let combatSelected = false;
+let activeWeaponKey = 'combat';
+
+function renderSkillPanel() {
+  const def = WEAPON_SKILL_DEFS[activeWeaponKey] || WEAPON_SKILL_DEFS.combat;
+  const mastery = state.progression[def.masteryKey] || 1;
+  const masEl = document.getElementById('ui-active-mastery');
+  const fillEl = document.getElementById('ui-mastery-fill');
+  const iconEl = document.getElementById('fsk-weapon-icon');
+  const nameEl = document.getElementById('fsk-weapon-name');
+  const rowsEl = document.getElementById('fsk-rows');
+  if (masEl) masEl.textContent = mastery;
+  if (fillEl) fillEl.style.width = `${Math.min(100, Math.max(8, (mastery % 25) * 4 || 40))}%`;
+  if (iconEl) iconEl.innerHTML = def.icon;
+  if (nameEl) nameEl.textContent = def.name;
+  if (rowsEl) {
+    rowsEl.innerHTML = def.skills
+      .map((s) => {
+        const unlocked = mastery >= s.mas;
+        let cdPct = unlocked ? 100 : 0;
+        if (s.key === 'Z' && WEAPON_SKILL_DEFS.fruit.name === 'PORTAL' && state.islandWorld) {
+          const cd = state.islandWorld.portalDashCooldown || 0;
+          const maxCd = state.islandWorld.portalDashMaxCd || 2.5;
+          cdPct = cd > 0 ? Math.round((1 - cd / maxCd) * 100) : 100;
+        }
+        return `
+          <div class="fsk-row ${unlocked ? '' : 'locked'}">
+            <span class="fsk-mas-tag">Mas. ${s.mas}</span>
+            <div class="fsk-row-main">
+              <span>${s.name}</span>
+              <span class="fsk-key">[${s.key}]</span>
+            </div>
+            <div class="fsk-underline">
+              <div class="fsk-underline-cd" style="width:${cdPct}%"></div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+  }
+}
+
+function selectWeaponSlot(weaponKey) {
+  const slots = document.querySelectorAll('.figma-slot');
+  if (combatSelected && activeWeaponKey === weaponKey) {
+    combatSelected = false;
+  } else {
+    combatSelected = true;
+    activeWeaponKey = weaponKey;
+    state.progression.selectedWeapon = weaponKey;
+  }
+  slots.forEach((s) => {
+    s.classList.toggle('active', combatSelected && s.dataset.weapon === activeWeaponKey);
+  });
   document.getElementById('combat-skills-panel').classList.toggle('hidden', !combatSelected);
+  if (combatSelected) renderSkillPanel();
   if (state.islandWorld) {
     state.islandWorld.setCombatSelected(combatSelected);
   }
 }
 
-btnSlotCombat.addEventListener('click', () => toggleCombat());
+function toggleCombat(forceValue) {
+  if (typeof forceValue === 'boolean') {
+    combatSelected = forceValue;
+    document.querySelectorAll('.figma-slot').forEach((s) => {
+      s.classList.toggle('active', combatSelected && s.dataset.weapon === activeWeaponKey);
+    });
+    document.getElementById('combat-skills-panel').classList.toggle('hidden', !combatSelected);
+    if (combatSelected) renderSkillPanel();
+    if (state.islandWorld) state.islandWorld.setCombatSelected(combatSelected);
+    return;
+  }
+  selectWeaponSlot(activeWeaponKey);
+}
 
-document.getElementById('btn-npc-interact').addEventListener('click', openQuestModal);
+document.querySelectorAll('.figma-slot').forEach((btn) => {
+  btn.addEventListener('click', () => selectWeaponSlot(btn.dataset.weapon));
+});
+
+const SHOP_CATALOGS = {
+  fruit: {
+    title: 'New fruits in 0:01:13:32',
+    notice: 'Purchased fruits will directly replace your current fruit.',
+    items: [
+      { id: 'rocket', name: 'Rocket', type: 'Natural', price: 5000, icon: '/Rocket_Fruit.webp', levels: '1, 20, 50, 75' },
+      { id: 'portal', name: 'Portal', type: 'Natural', price: 15000, icon: '/Portal_Fruit.webp', levels: '1, 20, 50 (World Warp)' },
+      { id: 'spin', name: 'Spin', type: 'Natural', price: 7500, icon: '/Rocket_Fruit.webp', levels: '1, 50, 90, 125' },
+      { id: 'chop', name: 'Chop', type: 'Natural', price: 30000, icon: '/Rocket_Fruit.webp', levels: '1, 40, 80, 120' },
+      { id: 'flame', name: 'Flame', type: 'Elemental', price: 250000, icon: '/Rocket_Fruit.webp', levels: '1, 25, 50, 100' },
+    ],
+  },
+  sword: {
+    title: 'Sword Dealer',
+    notice: 'Purchased swords can be equipped in Slot 3.',
+    items: [
+      { id: 'cutlass', name: 'Cutlass', type: 'Sword', price: 1000, icon: '/Cutlass.webp', levels: '1, 20, 50' },
+      { id: 'katana', name: 'Katana', type: 'Sword', price: 2500, icon: '/Cutlass.webp', levels: '1, 30, 60' },
+      { id: 'triple_katana', name: 'Triple Katana', type: 'Sword', price: 10000, icon: '/Cutlass.webp', levels: '1, 40, 80' },
+    ],
+  },
+  boat: {
+    title: 'Boat Dealer',
+    notice: 'Select a boat to spawn in the sea! Press Space to disembark.',
+    items: [
+      { id: 'dinghy', name: 'Dinghy', type: 'Vessel (18 m/s)', price: 0, icon: '/Slingshot.webp', levels: 'Free Starter Boat', speed: 18, color: '#92400E' },
+      { id: 'sloop', name: 'Sloop', type: 'Vessel (24 m/s)', price: 500, icon: '/Slingshot.webp', levels: 'Fast Island Cruiser', speed: 24, color: '#78350F' },
+      { id: 'brig', name: 'Pirate Brig', type: 'Vessel (30 m/s)', price: 2500, icon: '/Slingshot.webp', levels: 'Heavy Sea Warship', speed: 30, color: '#1E293B' },
+    ],
+  },
+};
+
+let shopTimerSeconds = 4412;
+setInterval(() => {
+  const modal = document.getElementById('modal-dealer-shop');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const titleEl = document.getElementById('blox-shop-title');
+  if (!titleEl || !titleEl.dataset.isFruit) return;
+  shopTimerSeconds = Math.max(0, shopTimerSeconds - 1);
+  const h = Math.floor(shopTimerSeconds / 3600);
+  const m = Math.floor((shopTimerSeconds % 3600) / 60);
+  const s = shopTimerSeconds % 60;
+  titleEl.textContent = `New fruits in 0:${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}, 1000);
+
+function openDealerShop(shopType) {
+  const spec = SHOP_CATALOGS[shopType];
+  if (!spec) return;
+  const modal = document.getElementById('modal-dealer-shop');
+  const titleEl = document.getElementById('blox-shop-title');
+  const listEl = document.getElementById('blox-shop-list');
+  const noticeEl = document.getElementById('blox-shop-notice');
+
+  titleEl.textContent = spec.title;
+  titleEl.dataset.isFruit = shopType === 'fruit' ? '1' : '';
+  noticeEl.textContent = spec.notice;
+  listEl.innerHTML = '';
+
+  for (const item of spec.items) {
+    const row = document.createElement('div');
+    row.className = 'blox-shop-row';
+    row.innerHTML = `
+      <div class="blox-shop-icon-box"><img src="${item.icon}" alt="${item.name}" /></div>
+      <div class="blox-shop-info">
+        <div class="blox-shop-name">${item.name}</div>
+        <div class="blox-shop-type">${item.type}</div>
+        <div class="blox-shop-price">$${item.price.toLocaleString()}</div>
+      </div>
+      <div class="blox-shop-right">
+        <div class="blox-shop-levels">Ability levels:<br/>${item.levels}</div>
+        <div class="blox-shop-btns">
+          <button class="blox-shop-btn btn-shop-buy" type="button">${shopType === 'boat' ? 'Spawn' : 'Buy'}</button>
+          <button class="blox-shop-btn btn-shop-view" type="button">View</button>
+        </div>
+      </div>
+    `;
+    row.querySelector('.btn-shop-buy').addEventListener('click', () => {
+      if (state.progression.coins < item.price) {
+        appendChatMessage('system', `Not enough Beli! Need $${item.price.toLocaleString()} for ${item.name}.`);
+        return;
+      }
+      state.progression.coins -= item.price;
+      state.islandWorld?._emitStats();
+      if (shopType === 'boat') {
+        closeModal(modal);
+        state.islandWorld?.spawnAndBoardBoat(item);
+        appendChatMessage('system', `Spawned ${item.name}! Use WASD to sail across the sea (Space to disembark).`);
+      } else if (shopType === 'fruit') {
+        if (state.islandWorld) {
+          state.islandWorld.selectedFruitId = item.id;
+        }
+        if (item.id === 'portal') {
+          WEAPON_SKILL_DEFS.fruit.name = 'PORTAL';
+          WEAPON_SKILL_DEFS.fruit.icon = '<img src="/Portal_Fruit.webp" class="fsk-weapon-img" alt="Portal Fruit" />';
+          WEAPON_SKILL_DEFS.fruit.skills = [
+            { key: 'Z', name: 'Portal Dash', mas: 1 },
+            { key: 'X', name: 'Parallel Escape', mas: 50 },
+            { key: 'C', name: 'World Warp', mas: 1 },
+            { key: 'V', name: 'Dimensional Rift', mas: 300 },
+            { key: 'F', name: 'Quantum Leap', mas: 100 },
+          ];
+          const slot2Img = document.querySelector('#btn-slot-fruit .fslot-img');
+          if (slot2Img) slot2Img.src = '/Portal_Fruit.webp';
+        } else {
+          WEAPON_SKILL_DEFS.fruit.name = `${item.name} Fruit`;
+          WEAPON_SKILL_DEFS.fruit.icon = '<img src="/Rocket_Fruit.webp" class="fsk-weapon-img" alt="Fruit" />';
+          WEAPON_SKILL_DEFS.fruit.skills = [
+            { key: 'Z', name: 'Missile Fist', mas: 1 },
+            { key: 'X', name: 'Rocket Blast', mas: 20 },
+            { key: 'C', name: 'Air Crash', mas: 50 },
+          ];
+          const slot2Img = document.querySelector('#btn-slot-fruit .fslot-img');
+          if (slot2Img) slot2Img.src = '/Rocket_Fruit.webp';
+        }
+        selectWeaponSlot('fruit');
+        closeModal(modal);
+        appendChatMessage('system', `Equipped ${item.name} Fruit!${item.id === 'portal' ? ' Press C for World Warp!' : ''}`);
+      } else if (shopType === 'sword') {
+        WEAPON_SKILL_DEFS.sword.name = item.name;
+        selectWeaponSlot('sword');
+        closeModal(modal);
+        appendChatMessage('system', `Equipped ${item.name}!`);
+      }
+    });
+    row.querySelector('.btn-shop-view').addEventListener('click', () => {
+      appendChatMessage('system', `[${item.name}] ${item.type} • Abilities: ${item.levels} • Cost: $${item.price.toLocaleString()}`);
+    });
+    listEl.appendChild(row);
+  }
+  openModal(modal);
+}
+
+document.getElementById('btn-blox-shop-exit')?.addEventListener('click', () => {
+  closeModal(document.getElementById('modal-dealer-shop'));
+});
+
+document.getElementById('btn-warp-close')?.addEventListener('click', () => {
+  closeModal(document.getElementById('modal-world-warp'));
+});
+
+document.querySelectorAll('.warp-dest-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const dest = btn.dataset.island;
+    closeModal(document.getElementById('modal-world-warp'));
+    state.islandWorld?.spawnWorldPortal(dest);
+    appendChatMessage('system', `Opened World Warp portal to ${btn.textContent}! Walk through within 60s.`);
+  });
+});
+
+window.addEventListener('keydown', (e) => {
+  if (combatSelected && activeWeaponKey === 'fruit' && WEAPON_SKILL_DEFS.fruit.name === 'PORTAL') {
+    if (e.code === 'KeyC') {
+      e.preventDefault();
+      openModal(document.getElementById('modal-world-warp'));
+    } else if (e.code === 'KeyZ') {
+      const ok = state.islandWorld?.performPortalDash();
+      if (!ok && state.islandWorld?.portalDashCooldown > 0) {
+        appendChatMessage('system', `Portal Dash reloading (${state.islandWorld.portalDashCooldown.toFixed(1)}s)`);
+      }
+    }
+  }
+});
+
+function openHomePointDialogue() {
+  const list = document.getElementById('quest-list');
+  const nameTag = document.getElementById('fnpc-name-tag');
+  const dialogueText = document.getElementById('fnpc-dialogue-text');
+  if (nameTag) nameTag.textContent = 'Home Point';
+  if (dialogueText) {
+    dialogueText.innerHTML = 'Would you like to set your <span class="fnpc-xp">Home Point</span> here? Whenever you are defeated, you will respawn at this spot.';
+  }
+  list.innerHTML = '';
+
+  const setBtn = document.createElement('button');
+  setBtn.type = 'button';
+  setBtn.className = 'fnpc-choice-btn';
+  setBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#22c55e" stroke-width="2.6"><polyline points="20 6 9 17 4 12"/></svg><span>Set Home Point</span>';
+  setBtn.addEventListener('click', () => {
+    state.islandWorld?.setHomePoint();
+    closeModal(document.getElementById('modal-quest'));
+    appendChatMessage('system', 'Home Point set! You will now respawn behind the Windmill.');
+  });
+  list.appendChild(setBtn);
+
+  const nevermind = document.createElement('button');
+  nevermind.type = 'button';
+  nevermind.className = 'fnpc-choice-btn';
+  nevermind.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2.6"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg><span>Nevermind</span>';
+  nevermind.addEventListener('click', () => closeModal(document.getElementById('modal-quest')));
+  list.appendChild(nevermind);
+
+  openModal(document.getElementById('modal-quest'));
+}
+
+function handleNpcInteract(npc) {
+  const target = npc || state.islandWorld?.nearNpc;
+  if (!target) {
+    openQuestModal();
+    return;
+  }
+  if (target.type === 'quest') {
+    document.getElementById('fnpc-name-tag').textContent = 'Village Chief';
+    openQuestModal();
+  } else if (target.type === 'fruit' || target.type === 'sword' || target.type === 'boat') {
+    openDealerShop(target.type);
+  } else if (target.type === 'home') {
+    openHomePointDialogue();
+  }
+}
+
+document.getElementById('btn-npc-interact').addEventListener('click', () => handleNpcInteract());
+window.addEventListener('fruit-hero-open-npc', (e) => handleNpcInteract(e.detail));
+window.addEventListener('fruit-hero-npc-near', (e) => {
+  const npc = e.detail;
+  const promptBtn = document.getElementById('btn-npc-interact');
+  if (promptBtn && npc) {
+    promptBtn.textContent = `[E] Talk to ${npc.name}`;
+  }
+});
 
 document.getElementById('btn-menu-home').addEventListener('click', () => {
   menuInfoBox.classList.add('hidden');
@@ -1154,13 +1556,28 @@ window.addEventListener('keydown', (e) => {
 
   if (e.code === 'Digit1') {
     e.preventDefault();
-    toggleCombat();
+    selectWeaponSlot('combat');
+    return;
+  }
+  if (e.code === 'Digit2') {
+    e.preventDefault();
+    selectWeaponSlot('fruit');
+    return;
+  }
+  if (e.code === 'Digit3') {
+    e.preventDefault();
+    selectWeaponSlot('sword');
+    return;
+  }
+  if (e.code === 'Digit4') {
+    e.preventDefault();
+    selectWeaponSlot('gun');
     return;
   }
 
-  if (e.code === 'KeyE' && state.nearQuestNpc) {
+  if (e.code === 'KeyE' && (state.nearQuestNpc || state.islandWorld?.nearNpc)) {
     e.preventDefault();
-    openQuestModal();
+    handleNpcInteract();
     return;
   }
 
@@ -1177,3 +1594,83 @@ state.previewStage = new AvatarPreviewStage(
   document.getElementById('avatar-preview-container'),
   state.avatar
 );
+
+syncFromSupabase().then((presets) => {
+  if (presets && presets.length > 0) {
+    const active = getActiveCharacter();
+    state.avatar = active;
+    landingAvatarName.textContent = active.name;
+    state.previewStage?.setAvatar(active);
+  }
+});
+
+// Mobile Virtual Joystick & Touch Action Buttons
+(() => {
+  const joy = document.getElementById('mobile-joystick');
+  const knob = document.getElementById('mobile-joy-knob');
+  if (!joy || !knob) return;
+  let activeId = null;
+
+  const updateJoy = (clientX, clientY) => {
+    const rect = joy.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) {
+      dx = (dx / d) * maxR;
+      dy = (dy / d) * maxR;
+    }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    if (state.islandWorld) {
+      state.islandWorld.touchMove.turn = dx / maxR;
+      state.islandWorld.touchMove.forward = -dy / maxR;
+    }
+  };
+
+  joy.addEventListener('pointerdown', (e) => {
+    activeId = e.pointerId;
+    joy.setPointerCapture(activeId);
+    updateJoy(e.clientX, e.clientY);
+  });
+  joy.addEventListener('pointermove', (e) => {
+    if (e.pointerId === activeId) updateJoy(e.clientX, e.clientY);
+  });
+  const resetJoy = (e) => {
+    if (e.pointerId !== activeId) return;
+    activeId = null;
+    knob.style.transform = 'translate(0px, 0px)';
+    if (state.islandWorld) {
+      state.islandWorld.touchMove.turn = 0;
+      state.islandWorld.touchMove.forward = 0;
+    }
+  };
+  joy.addEventListener('pointerup', resetJoy);
+  joy.addEventListener('pointercancel', resetJoy);
+
+  document.getElementById('btn-mob-attack')?.addEventListener('click', () => {
+    if (!combatSelected) selectWeaponSlot(activeWeaponKey);
+    state.islandWorld?.performAttack();
+  });
+  document.getElementById('btn-mob-jump')?.addEventListener('click', () => {
+    state.islandWorld?._triggerJump();
+  });
+  document.getElementById('btn-mob-sprint')?.addEventListener('click', () => {
+    state.islandWorld?._triggerQSprint();
+  });
+  document.getElementById('btn-mob-z')?.addEventListener('click', () => {
+    if (!combatSelected) selectWeaponSlot(activeWeaponKey);
+    state.islandWorld?.performSkillZ();
+  });
+  document.getElementById('btn-mob-x')?.addEventListener('click', () => {
+    if (!combatSelected) selectWeaponSlot(activeWeaponKey);
+    state.islandWorld?.performSkillX();
+  });
+  document.getElementById('btn-mob-c')?.addEventListener('click', () => {
+    if (activeWeaponKey === 'fruit' && WEAPON_SKILL_DEFS.fruit.name === 'PORTAL') {
+      openModal(document.getElementById('modal-world-warp'));
+    }
+  });
+})();

@@ -2188,3 +2188,995 @@ body {
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
 }
+
+
+/* =========================================================
+   FIGMA-MATCHED HUD COMPONENTS (Quest, Damage, Skills, NPC)
+   ========================================================= */
+
+/* 1. Active Quest Box (Left, above Menu) */
+.figma-quest-box {
+  position: fixed;
+  left: 16px;
+  bottom: 185px;
+  top: auto;
+  transform: none;
+  width: 245px;
+  background: rgba(24, 24, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  padding: 0;
+  z-index: 25;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
+.fq-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(42, 42, 42, 0.95);
+  padding: 6px 10px;
+}
+
+.fq-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.fq-collapse-btn {
+  width: 20px;
+  height: 18px;
+  border-radius: 3px;
+  border: none;
+  background: #e2e8f0;
+  cursor: pointer;
+}
+
+.fq-body {
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fq-body.collapsed {
+  display: none;
+}
+
+.fq-target-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.fq-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fq-progress-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+  min-width: 26px;
+}
+
+.fq-progress-track {
+  flex: 1;
+  height: 7px;
+  background: #3f3b22;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.fq-progress-fill {
+  height: 100%;
+  background: #eab308;
+  border-radius: 999px;
+  transition: width 0.2s ease;
+}
+
+.fq-rewards-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11.5px;
+}
+
+.fq-reward-cash {
+  color: #22c55e;
+  font-weight: 700;
+}
+
+.fq-reward-xp {
+  color: #a855f7;
+  font-weight: 700;
+}
+
+/* 2. Damage Counter above HP bar */
+.hud-damage-counter {
+  position: fixed;
+  left: 210px;
+  bottom: 122px;
+  z-index: 26;
+  min-width: 72px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 900;
+  color: #facc15;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+  border-bottom: 3px solid #eab308;
+  padding-bottom: 2px;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+/* 3. Bottom-Right Mastery & Selected Skill Card */
+.figma-skills-wrap {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  width: 210px;
+  z-index: 26;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+
+.fsk-mastery-head {
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.fsk-mastery-track {
+  position: relative;
+  height: 11px;
+  background: #27272a;
+  border-radius: 2px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.6);
+}
+
+.fsk-mastery-fill {
+  height: 100%;
+  background: #22c55e;
+  transition: width 0.25s ease;
+}
+
+.fsk-mastery-ticks {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    to right,
+    transparent 0px,
+    transparent 6px,
+    rgba(0, 0, 0, 0.65) 6px,
+    rgba(0, 0, 0, 0.65) 8px
+  );
+  pointer-events: none;
+}
+
+.fsk-card {
+  background: rgba(28, 28, 28, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
+}
+
+.fsk-card-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(40, 40, 40, 0.95);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fsk-weapon-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  background: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 19px;
+}
+
+.fsk-weapon-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.fsk-rows {
+  padding: 8px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fsk-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fsk-row.locked {
+  opacity: 0.45;
+}
+
+.fsk-mas-tag {
+  align-self: flex-end;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.fsk-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.fsk-key {
+  font-size: 12px;
+  color: #e2e8f0;
+}
+
+.fsk-underline {
+  height: 2.5px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.fsk-underline-cd {
+  height: 100%;
+  background: #38bdf8;
+  transition: width 0.1s linear;
+}
+
+/* 4. 4-Slot Bottom-Center Hotbar */
+.figma-hotbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.figma-slot {
+  width: 52px;
+  height: 52px;
+  border-radius: 4px;
+  background: rgba(226, 232, 240, 0.92);
+  border: 3px solid rgba(148, 163, 184, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s, border-color 0.15s;
+}
+
+.figma-slot.active {
+  border-color: #6366f1;
+  box-shadow: 0 0 12px rgba(99, 102, 241, 0.65);
+  transform: translateY(-3px);
+}
+
+.figma-slot .hotbar-key {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #0f172a;
+}
+
+.fslot-icon {
+  font-size: 24px;
+  line-height: 1;
+}
+
+/* 5. NPC Interaction Overlay (Bottom Banner + Right Choice Buttons) */
+.figma-npc-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  pointer-events: auto;
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.fnpc-choices {
+  position: fixed;
+  right: 26px;
+  bottom: 295px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 220px;
+  z-index: 46;
+}
+
+.fnpc-choice-btn {
+  padding: 11px 16px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(30, 30, 30, 0.95);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+  transition: background 0.15s, transform 0.1s;
+}
+
+.fnpc-choice-btn:hover:not(:disabled) {
+  background: #334155;
+  transform: translateX(-3px);
+}
+
+.fnpc-choice-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fnpc-dialogue-banner {
+  width: 100%;
+  background: rgba(36, 36, 36, 0.88);
+  backdrop-filter: blur(6px);
+  padding: 10px 24px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.fnpc-name-tag {
+  background: linear-gradient(135deg, #facc15, #eab308);
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 900;
+  padding: 5px 46px;
+  border-radius: 4px;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 4px 12px rgba(234, 179, 8, 0.35);
+}
+
+.fnpc-dialogue-text {
+  margin: 0;
+  max-width: 780px;
+  text-align: center;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.45;
+}
+
+.fnpc-cash {
+  color: #22c55e;
+  font-weight: 900;
+}
+
+.fnpc-xp {
+  color: #818cf8;
+  font-weight: 900;
+}
+
+/* Big Figma-Scale Overrides & Uploaded Image Assets */
+.figma-quest-box {
+  left: 18px;
+  bottom: 205px;
+  width: 315px;
+}
+
+.fq-header {
+  padding: 9px 12px;
+}
+
+.fq-title {
+  font-size: 16.5px;
+}
+
+.fq-collapse-btn {
+  width: 24px;
+  height: 22px;
+}
+
+.fq-body {
+  padding: 10px 12px 12px;
+  gap: 6px;
+}
+
+.fq-target-label {
+  font-size: 13px;
+}
+
+.fq-progress-count {
+  font-size: 13px;
+  min-width: 32px;
+}
+
+.fq-progress-track {
+  height: 10px;
+}
+
+.fq-rewards-row {
+  margin-top: 6px;
+  font-size: 13.5px;
+}
+
+.fq-reward-cash,
+.fq-reward-xp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fq-reward-img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+
+.hud-damage-counter {
+  left: 255px;
+  bottom: 132px;
+  min-width: 96px;
+  font-size: 24px;
+  border-bottom: 4px solid #eab308;
+  padding-bottom: 3px;
+}
+
+.figma-skills-wrap {
+  right: 18px;
+  bottom: 18px;
+  width: 268px;
+  gap: 7px;
+}
+
+.fsk-mastery-head {
+  font-size: 19px;
+}
+
+.fsk-mastery-track {
+  height: 15px;
+}
+
+.fsk-card-header {
+  padding: 12px 14px;
+  gap: 14px;
+}
+
+.fsk-weapon-icon {
+  width: 48px;
+  height: 48px;
+  padding: 3px;
+}
+
+.fsk-weapon-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.fsk-weapon-name {
+  font-size: 18px;
+}
+
+.fsk-rows {
+  padding: 10px 14px 16px;
+  gap: 18px;
+}
+
+.fsk-mas-tag {
+  font-size: 11px;
+}
+
+.fsk-row-main {
+  font-size: 16px;
+}
+
+.fsk-key {
+  font-size: 14px;
+}
+
+.fsk-underline {
+  height: 3px;
+}
+
+.figma-hotbar {
+  gap: 18px;
+}
+
+.figma-slot {
+  width: 68px;
+  height: 68px;
+  border-width: 3.5px;
+}
+
+.fslot-img {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.fnpc-choices {
+  right: 28px;
+  bottom: 395px;
+  width: 275px;
+  gap: 12px;
+}
+
+.fnpc-choice-btn {
+  padding: 14px 20px;
+  font-size: 16px;
+}
+
+.fnpc-dialogue-banner {
+  padding: 14px 32px 24px;
+  gap: 10px;
+}
+
+.fnpc-name-tag {
+  font-size: 22px;
+  padding: 7px 64px;
+}
+
+.fnpc-dialogue-text {
+  font-size: 17px;
+  max-width: 860px;
+}
+
+/* Responsive Non-Overlapping Figma HUD Layout */
+.hud-bottom-right {
+  display: none !important;
+}
+
+.blox-bars-col {
+  width: clamp(175px, 20vw, 250px) !important;
+}
+
+.figma-quest-box {
+  width: clamp(220px, 22vw, 310px);
+}
+
+.hud-damage-counter {
+  left: clamp(150px, 16vw, 220px);
+  bottom: 134px;
+}
+
+.figma-hotbar {
+  gap: clamp(8px, 1.3vw, 18px);
+}
+
+.figma-slot {
+  width: clamp(48px, 5.2vw, 66px);
+  height: clamp(48px, 5.2vw, 66px);
+}
+
+.fslot-img {
+  width: 80%;
+  height: 80%;
+}
+
+.figma-skills-wrap {
+  width: clamp(205px, 20vw, 268px);
+}
+
+/* Transparent Hotbar Slots (Border-Only) + NPC Choice Icons + Mobile Responsive */
+.figma-slot {
+  background: transparent !important;
+  border: 2px solid rgba(255, 255, 255, 0.35) !important;
+  box-shadow: none !important;
+}
+
+.figma-slot:hover {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, 0.75) !important;
+}
+
+.figma-slot.active {
+  background: transparent !important;
+  border: 2.5px solid #6366f1 !important;
+  box-shadow: 0 0 10px rgba(99, 102, 241, 0.55) !important;
+}
+
+.figma-slot .hotbar-key {
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+.fsk-weapon-icon {
+  background: transparent !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+}
+
+.fnpc-choice-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Mobile & Tablet Responsive HUD */
+@media (max-width: 768px) {
+  .hud-minimap-wrap {
+    width: 96px;
+    height: 96px;
+  }
+  #hud-minimap {
+    width: 96px;
+    height: 96px;
+  }
+  .hud-bottom-left {
+    left: 10px;
+    bottom: 10px;
+  }
+  .blox-bars-col {
+    width: 135px !important;
+  }
+  .level-diamond {
+    width: 44px;
+    height: 44px;
+  }
+  .blox-bar-text {
+    font-size: 10px;
+  }
+  .figma-quest-box {
+    left: 10px;
+    bottom: 162px;
+    width: 195px;
+  }
+  .hud-damage-counter {
+    left: 110px;
+    bottom: 112px;
+    font-size: 18px;
+    min-width: 64px;
+  }
+  .figma-hotbar {
+    bottom: 10px;
+    gap: 6px;
+  }
+  .figma-slot {
+    width: 42px;
+    height: 42px;
+  }
+  .figma-skills-wrap {
+    right: 10px;
+    bottom: 62px;
+    width: 175px;
+  }
+  .fsk-mastery-head {
+    font-size: 14px;
+  }
+  .fsk-weapon-icon {
+    width: 34px;
+    height: 34px;
+  }
+  .fsk-weapon-name {
+    font-size: 14px;
+  }
+  .fsk-row-main {
+    font-size: 13px;
+  }
+  .fnpc-choices {
+    right: 12px;
+    bottom: 180px;
+    width: 190px;
+    gap: 8px;
+  }
+  .fnpc-choice-btn {
+    padding: 10px 12px;
+    font-size: 13.5px;
+  }
+  .fnpc-name-tag {
+    font-size: 16px;
+    padding: 5px 30px;
+  }
+  .fnpc-dialogue-text {
+    font-size: 13px;
+  }
+}
+
+/* Blox-Style Dealer Shop (Fruit Trader, Sword Dealer, Boat Dealer) */
+.blox-shop-card {
+  width: min(620px, 94vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  background: #6b6b6b;
+  border: 2.5px solid #e5c158;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  border-radius: 2px;
+}
+
+.blox-shop-header {
+  background: #000000;
+  color: #ffffff;
+  padding: 10px 14px;
+  font-size: 21px;
+  font-weight: 900;
+  letter-spacing: 0.01em;
+}
+
+.blox-shop-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 4px;
+  background: #4b4b4b;
+}
+
+.blox-shop-row {
+  display: grid;
+  grid-template-columns: 88px 1fr 220px;
+  gap: 10px;
+  align-items: center;
+  background: #7c7c7c;
+  padding: 8px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+}
+
+.blox-shop-icon-box {
+  width: 82px;
+  height: 82px;
+  background: #5c5c5c;
+  border: 2px solid #d4a442;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+}
+
+.blox-shop-icon-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.blox-shop-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.blox-shop-name {
+  font-size: 19px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.blox-shop-type {
+  font-size: 15px;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.blox-shop-price {
+  font-size: 17px;
+  font-weight: 900;
+  color: #22c55e;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.blox-shop-right {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.blox-shop-levels {
+  font-size: 14px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.25;
+}
+
+.blox-shop-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.blox-shop-btn {
+  padding: 6px 10px;
+  border: none;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  color: #111827;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.blox-shop-btn:hover {
+  filter: brightness(1.08);
+}
+
+.blox-shop-footer {
+  background: #000000;
+  padding: 8px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.blox-shop-notice {
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.blox-shop-exit-btn {
+  padding: 5px 26px;
+  border: none;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fde047 0%, #eab308 100%);
+  color: #111827;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .blox-shop-row {
+    grid-template-columns: 64px 1fr;
+  }
+  .blox-shop-icon-box {
+    width: 60px;
+    height: 60px;
+  }
+  .blox-shop-right {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mobile Touch Controls & Full Responsive Support */
+.island-canvas-host {
+  touch-action: none;
+}
+
+.hud-mobile-controls {
+  display: none;
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  z-index: 27;
+}
+
+.mobile-joystick {
+  position: fixed;
+  left: 18px;
+  bottom: 145px;
+  width: 108px;
+  height: 108px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.55);
+  border: 2px solid rgba(56, 189, 248, 0.5);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.mobile-joy-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44px;
+  height: 44px;
+  margin-left: -22px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #38bdf8, #1d4ed8);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.mobile-action-pad {
+  position: fixed;
+  right: 14px;
+  bottom: 150px;
+  display: grid;
+  grid-template-columns: repeat(3, 48px);
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.mob-act-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  background: rgba(15, 23, 42, 0.72);
+  color: #f8fafc;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mob-act-btn.mob-primary {
+  background: rgba(239, 68, 68, 0.82);
+  border-color: #fca5a5;
+}
+
+.mob-act-btn.mob-skill {
+  background: rgba(37, 99, 235, 0.8);
+  border-color: #93c5fd;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+  .hud-mobile-controls {
+    display: block;
+  }
+  #screen-landing {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .landing-sidebar {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    padding: 18px 16px;
+    gap: 14px;
+  }
+  .landing-stage {
+    min-height: 260px;
+  }
+  .role-cards {
+    flex-direction: column;
+    width: min(320px, 90vw);
+  }
+  .modal-card,
+  .blox-stats-card,
+  .inv-wrapper {
+    width: 94vw !important;
+    max-width: 94vw !important;
+    max-height: 86vh !important;
+    overflow-y: auto;
+  }
+}
+
+@media (max-height: 500px) and (pointer: coarse) {
+  .mobile-joystick {
+    bottom: 84px;
+    width: 92px;
+    height: 92px;
+  }
+  .mobile-action-pad {
+    bottom: 84px;
+    grid-template-columns: repeat(3, 42px);
+    gap: 6px;
+  }
+  .mob-act-btn {
+    width: 42px;
+    height: 42px;
+    font-size: 10px;
+  }
+}

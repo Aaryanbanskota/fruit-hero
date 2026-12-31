@@ -3,6 +3,9 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { ProceduralCharacter } from './character/engine/proceduralCharacter.js';
+import { CharacterAnimationController } from './character/engine/animationController.js';
+import { detectRecommendedQuality } from './character/engine/qualityManager.js';
 
 const MODEL_URL = '/karma-thapa-small.glb';
 const dracoLoader = new DRACOLoader();
@@ -106,6 +109,7 @@ export class AvatarPreviewStage {
     this.container = container;
     this.avatar = initialAvatar;
     this.disposed = false;
+    this.isVisible = true;
     this.characterGroup = new THREE.Group();
     this.characterModel = null;
     this.mixer = null;
@@ -187,6 +191,15 @@ export class AvatarPreviewStage {
   }
 
   async _loadModel() {
+    if (this.avatar && this.avatar.body && this.avatar.colors) {
+      this.proceduralCharacter = new ProceduralCharacter(this.avatar, detectRecommendedQuality());
+      this.characterModel = this.proceduralCharacter.root;
+      this.characterGroup.add(this.characterModel);
+      this.procAnim = new CharacterAnimationController(this.proceduralCharacter.rig);
+      this.procAnim.setState('idle');
+      return;
+    }
+
     try {
       const { model, animations } = await loadCharacterModel(this.avatar);
       if (this.disposed) return;
@@ -206,17 +219,32 @@ export class AvatarPreviewStage {
 
   setAvatar(avatarConfig) {
     this.avatar = avatarConfig;
+    if (this.proceduralCharacter && avatarConfig?.body && avatarConfig?.colors) {
+      this.proceduralCharacter.applyFullConfig(avatarConfig);
+      return;
+    }
     if (this.characterModel) {
       applyAvatarStyle(this.characterModel, avatarConfig);
     }
   }
 
   setVisible(visible) {
+    this.isVisible = Boolean(visible);
     this.renderer.domElement.style.display = visible ? 'block' : 'none';
+    if (visible && !this.animFrameId && !this.disposed) {
+      this.clock.getDelta();
+      this._animate();
+    } else if (!visible && this.animFrameId) {
+      cancelAnimationFrame(this.animFrameId);
+      this.animFrameId = null;
+    }
   }
 
   _animate() {
-    if (this.disposed) return;
+    if (this.disposed || this.isVisible === false) {
+      this.animFrameId = null;
+      return;
+    }
     this.animFrameId = requestAnimationFrame(() => this._animate());
 
     const delta = this.clock.getDelta();
@@ -224,6 +252,9 @@ export class AvatarPreviewStage {
 
     if (this.mixer) {
       this.mixer.update(delta);
+    }
+    if (this.procAnim) {
+      this.procAnim.update(delta);
     }
 
     this.controls.update();
@@ -234,7 +265,9 @@ export class AvatarPreviewStage {
     this.disposed = true;
     cancelAnimationFrame(this.animFrameId);
     window.removeEventListener('resize', this._onResize);
+    this.proceduralCharacter?.dispose();
     this.controls.dispose();
+    this.renderer.forceContextLoss?.();
     this.renderer.dispose();
     if (this.renderer.domElement.parentNode === this.container) {
       this.container.removeChild(this.renderer.domElement);

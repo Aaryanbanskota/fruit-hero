@@ -3,6 +3,8 @@ import { sharedLoader } from './avatarPreview.js';
 
 const ISLAND_GLB_PATH = '/starter_pirates_island_blox_fruit.glb';
 const CHEST_GLB_PATH = '/OpenWorld_Grand_Emerald_Continent_Kit/Modular_Pieces/11_Treasure_Chest.glb';
+const JUNGLE_GLB_PATH = '/blox_fruits_jungle.glb';
+const MARINE_FORT_GLB_PATH = '/marine-fort.glb';
 
 const assetCache = new Map();
 
@@ -24,11 +26,13 @@ function loadSingleGlb(path) {
 }
 
 export async function preloadPirateAssets() {
-  const [island, chest] = await Promise.all([
+  const [island, chest, jungle, marineFort] = await Promise.all([
     loadSingleGlb(ISLAND_GLB_PATH),
     loadSingleGlb(CHEST_GLB_PATH),
+    loadSingleGlb(JUNGLE_GLB_PATH),
+    loadSingleGlb(MARINE_FORT_GLB_PATH),
   ]);
-  return { island, chest };
+  return { island, chest, jungle, marineFort };
 }
 
 /**
